@@ -6,6 +6,9 @@
 #   python -m capprune study2 cost        --config configs/study2.yaml                 # CPU: GPU hours; stops above the cap
 #   python -m capprune study2 freeze      --config configs/study2.yaml --model <key>   # GPU: every level of every seed
 #   python -m capprune study2 freeze-list --config configs/study2.yaml                 # CPU: the freeze list and its hash
+#   python -m capprune study2 dryrun      --config configs/study2.yaml                 # GPU: the pipeline on known data
+#   python -m capprune study2 confirm     --config configs/study2.yaml --model <key>   # GPU: reads the sealed set once
+#   python -m capprune study2 analyze     --config configs/study2.yaml                 # CPU: claims, S1-S7, H1-H3
 #
 # Each model is sealed by its own configs/confirmatory_<model>.yaml (prepare, build-data, admissibility).
 extends: base.yaml
@@ -40,6 +43,25 @@ study2:
   score_proxy_shapes: [[16, 2048], [128, 256]]  # memory check on C4 text, 32,768-token batches
   tokens: {shots: [0, 5]}
   gpu_hours_cap: 45             # the core study; above it: stop and ask (user, 2026-11-28)
+  confirmation:                  # plan sections 3, 5, 6 (capprune study2 confirm / analyze)
+    out_dir: ~/cap-prune-runs/study2/confirm
+    freeze_list_sha256: 3600b6449b23ebdebc2ec56b0ea492e73d0f4dad02fc4209e859ffa692ce613d   # docs/study2_freeze.md
+    alpha: 0.05
+    tolerance: 0.03              # the primary limit: 3 points
+    s2_tolerance: 0.02           # S2: the claim at a 2-point limit
+    order_seed: 2026             # question order per category (as the feasibility run)
+    batch: 100                   # items per identical batch
+    s3_shots: 5                  # S3: dense and each run's claimed level
+    s6: {fractions: [0.5, 0.25], draws: 50, seed: 20261124}   # as paper A's S4 (its seed); per-category sizes
+    exact_test_record: ~/cap-prune-runs/study2-groundwork/exact_test.json   # S1: certified z* (groundwork P4)
+    arm_a: not run               # the user, 2026-11-29: arm A is not run; H4 is not evaluated
+  dryrun:                        # before any sealed item: the pipeline on known data
+    model: qwen3-8b
+    seed: 0
+    levels: [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40]   # the levels shared with the feasibility run
+    feasibility_dir: ~/cap-prune-runs/unstructured-feasibility/qwen3-8b
+    out_dir: ~/cap-prune-runs/study2/dryrun
+    expected_claim_level: 0.20
   cost:
     prunable_parameters: {qwen3-4b: 3633315840, qwen3-8b: 6945767424, qwen3-14b: 13212057600, granite-3.3-8b: 7969177600}
     prune_seconds_estimate: {qwen3-4b: 65, qwen3-8b: 115, qwen3-14b: 215, granite-3.3-8b: 130}   # until the freeze measures them
