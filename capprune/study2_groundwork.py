@@ -59,10 +59,20 @@ def _meta() -> dict:
 # ============================================================================ C4 token files only
 def c4_tokens(cfg: dict, key: str):
     """(calibration pool, C4 validation windows) of a model's prepared data folder, hash-checked against its manifest."""
+    return c4_tokens_dir(resolve_path(cfg, uf._M(cfg, key)["data_dir"]))
+
+
+def c4_tokens_rc(rc: dict):
+    """As ``c4_tokens``, for a model given by its own (confirmatory) config."""
+    from .config import data_dir
+
+    return c4_tokens_dir(data_dir(rc))
+
+
+def c4_tokens_dir(d: Path):
     import torch
     from safetensors.torch import load_file
 
-    d = resolve_path(cfg, uf._M(cfg, key)["data_dir"])
     man = read_json(d / "manifest.json")
     out = []
     for f in ("calibration_pool.safetensors", "ppl_gate.safetensors"):

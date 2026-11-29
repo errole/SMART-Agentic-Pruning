@@ -1,0 +1,40 @@
+# Qwen3-4B (post-trained release, as Qwen3-8B; base: Qwen/Qwen3-4B-Base). Licence Apache-2.0 (LICENSE sha256 832dd9e0..., as
+# Qwen3-8B); not gated. Tokenizer files identical to Qwen3-8B @ b968826d (tokenizer.json, tokenizer_config.json, vocab, merges).
+# Sealed with the confirmatory procedure (confirmatory.yaml) for study 2 (docs/study2_plan.md), before any scoring.
+#
+#   python -m capprune prepare                    --config configs/confirmatory_qwen3_4b.yaml   # download + tokenized C4 / PPL sets (no scoring)
+#   python -m capprune confirmatory build-data    --config configs/confirmatory_qwen3_4b.yaml   # SEAL, before any scoring
+#   python -m capprune confirmatory admissibility --config configs/confirmatory_qwen3_4b.yaml   # first scoring (gate pool only), after
+#                                                                                                  # the plan with this registration's hash is committed
+extends: confirmatory.yaml
+
+model:
+  name_or_path: Qwen/Qwen3-4B
+  revision: 1cfa9a7208912126459214e8b04321603b3df60c
+
+experiment:
+  runs_dir: ~/cap-prune-runs/confirmatory/qwen3-4b/runs
+  data_dir: ~/cap-prune-runs/data-qwen3-4b
+
+ranker:   # NOT used by study 2 (no screening). The confirmatory models' rule (about 0.78 % of MLP channels per step):
+          # 36 layers x 9,728 MLP channels (152 blocks of 64): 4 units x 11 blocks = 2,816 channels = 0.804 %.
+  step_blocks: 44
+  shortlist: {units_per_action: 4, blocks_per_unit: 11, window_starts: [0, 4, 8, 12, 16, 20, 24, 28, 32]}
+
+ranked_search:
+  sealed_confirmation: [~/cap-prune-runs/confirmatory/qwen3-4b/sealed/confirmation_qids.json]
+  split_registration: ~/cap-prune-runs/confirmatory/qwen3-4b/registration.json
+
+gradient_live:
+  method: cap_top1
+  out_dir: ~/cap-prune-runs/confirmatory/qwen3-4b/_analysis
+
+confirmatory:
+  model_key: qwen3-4b
+  out_dir: ~/cap-prune-runs/confirmatory/qwen3-4b
+  plan_file: ../docs/study2_plan.md   # the plan that governs this model's first scoring (admissibility)
+  split_seed: 2026112801
+  model_files:   # SHA-256 of every weight file of the pinned snapshot
+    model-00001-of-00003.safetensors: 328a91d3122359d5547f9d79521205bc0a46e1f79a792dfe650e99fc2d651223
+    model-00002-of-00003.safetensors: 6cd087b316306a68c562436b5492edbcf6e16c6dba3a1308279caa5a58e21ca5
+    model-00003-of-00003.safetensors: e4bf436957184f4eeb86a80e9db394503f1f56446b2e6b7edeac5b81470f4ca1

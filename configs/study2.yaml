@@ -1,0 +1,44 @@
+# Study 2 (docs/study2_plan.md, registered): how much training-free unstructured pruning survives per-domain
+# certification, by model size and by how sparsity is allocated across layers. Phases before confirmation:
+#
+#   python -m capprune study2 calibration --config configs/study2.yaml --model <key>   # CPU: 384-window pools, seed windows
+#   python -m capprune study2 tokens      --config configs/study2.yaml                 # CPU: 0/5-shot tokens (no sealed item read)
+#   python -m capprune study2 cost        --config configs/study2.yaml                 # CPU: GPU hours; stops above the cap
+#   python -m capprune study2 freeze      --config configs/study2.yaml --model <key>   # GPU: every level of every seed
+#   python -m capprune study2 freeze-list --config configs/study2.yaml                 # CPU: the freeze list and its hash
+#
+# Each model is sealed by its own configs/confirmatory_<model>.yaml (prepare, build-data, admissibility).
+extends: base.yaml
+
+pruning:
+  mode: unstructured
+  eligible: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]   # every linear of every block
+  unstructured_count: floor      # published Wanda: int(columns x sparsity) weights pruned per output row
+
+testing: {shots: 0, max_batch_tokens: 32768}
+
+study2:
+  out_dir: ~/cap-prune-runs/study2
+  plan_file: ../docs/study2_plan.md
+  levels: [0.05, 0.10, 0.15, 0.175, 0.20, 0.225, 0.25, 0.275, 0.30, 0.325, 0.35, 0.40]   # layer sparsity, ascending
+  seeds: [0, 1, 2]
+  models:                        # order: the size ladder, then the second family
+    qwen3-4b: {label: Qwen3-4B, role: ladder, config: configs/confirmatory_qwen3_4b.yaml}
+    qwen3-8b: {label: Qwen3-8B, role: ladder, config: configs/confirmatory_qwen3_8b.yaml}
+    qwen3-14b: {label: Qwen3-14B, role: ladder, config: configs/confirmatory_qwen3_14b.yaml}
+    granite-3.3-8b: {label: Granite-3.3-8B-Instruct, role: second_family, config: configs/confirmatory_granite_8b.yaml}
+  calibration:
+    windows: 128                 # x 2,048 C4 train tokens per seed
+    base_pool: 256               # the prepared data folder's pool; seed 0 = calibration_indices(0, 128) over it (the feasibility windows)
+    extended_pool: 384           # the same generator continued; its first 256 windows must equal the base pool
+    split_seed: 2026112810       # seeds 1, 2: the other 256 windows permuted with default_rng([split_seed, 7919]); 128 each
+    batch_size: 4
+  feasibility_check: {model: qwen3-8b, seed: 0, dir: ~/cap-prune-runs/unstructured-feasibility/qwen3-8b}
+  regeneration_check: {seed: 0, level: 0.05}   # this level is pruned twice per model at the freeze; the hashes must agree
+  score_proxy_shapes: [[16, 2048], [128, 256]]  # memory check on C4 text, 32,768-token batches
+  tokens: {shots: [0, 5]}
+  gpu_hours_cap: 45             # the core study; above it: stop and ask (user, 2026-11-28)
+  cost:
+    prunable_parameters: {qwen3-4b: 3633315840, qwen3-8b: 6945767424, qwen3-14b: 13212057600, granite-3.3-8b: 7969177600}
+    prune_seconds_estimate: {qwen3-4b: 65, qwen3-8b: 115, qwen3-14b: 215, granite-3.3-8b: 130}   # until the freeze measures them
+    ppl_seconds_estimate: {qwen3-4b: 8, qwen3-8b: 14, qwen3-14b: 27, granite-3.3-8b: 16}

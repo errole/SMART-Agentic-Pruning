@@ -1,0 +1,41 @@
+# Granite-3.3-8B-Instruct (post-trained; base: ibm-granite/granite-3.3-8b-base), the second family (study 2 plan section 1).
+# Licence Apache-2.0 (declared in the model card metadata; the snapshot has no LICENSE file); not gated.
+# Sealed with the confirmatory procedure (confirmatory.yaml) for study 2 (docs/study2_plan.md), before any scoring.
+#
+#   python -m capprune prepare                    --config configs/confirmatory_granite_3_3_8b.yaml   # download + tokenized C4 / PPL sets (no scoring)
+#   python -m capprune confirmatory build-data    --config configs/confirmatory_granite_3_3_8b.yaml   # SEAL, before any scoring
+#   python -m capprune confirmatory admissibility --config configs/confirmatory_granite_3_3_8b.yaml   # first scoring (gate pool only), after
+#                                                                                                  # the plan with this registration's hash is committed
+extends: confirmatory.yaml
+
+model:
+  name_or_path: ibm-granite/granite-3.3-8b-instruct
+  revision: 51dd4bc2ade4059a6bd87649d68aa11e4fb2529b
+
+experiment:
+  runs_dir: ~/cap-prune-runs/confirmatory/granite-3.3-8b/runs
+  data_dir: ~/cap-prune-runs/data-granite-3.3-8b
+
+ranker:   # NOT used by study 2 (no screening). The confirmatory models' rule (about 0.78 % of MLP channels per step):
+          # 40 layers x 12,800 MLP channels (200 blocks of 64): 4 units x 16 blocks = 4,096 channels = 0.800 %.
+  step_blocks: 64
+  shortlist: {units_per_action: 4, blocks_per_unit: 16, window_starts: [0, 4, 8, 12, 16, 20, 24, 28, 32, 36]}
+
+ranked_search:
+  sealed_confirmation: [~/cap-prune-runs/confirmatory/granite-3.3-8b/sealed/confirmation_qids.json]
+  split_registration: ~/cap-prune-runs/confirmatory/granite-3.3-8b/registration.json
+
+gradient_live:
+  method: cap_top1
+  out_dir: ~/cap-prune-runs/confirmatory/granite-3.3-8b/_analysis
+
+confirmatory:
+  model_key: granite-3.3-8b
+  out_dir: ~/cap-prune-runs/confirmatory/granite-3.3-8b
+  plan_file: ../docs/study2_plan.md   # the plan that governs this model's first scoring (admissibility)
+  split_seed: 2026112803
+  model_files:   # SHA-256 of every weight file of the pinned snapshot
+    model-00001-of-00004.safetensors: b309f7b9e116fafc27c1100629bfcccbcebdab18a4bf7df7accfa728260dc57e
+    model-00002-of-00004.safetensors: f2e40f157f0139e4b67bbaa4b10efa351162c062771cb543b143c6916a687266
+    model-00003-of-00004.safetensors: 5cf5203a027b7055c995a9d4bdb3a4c9dd44849ae6c9eefa6a16852a816bea76
+    model-00004-of-00004.safetensors: 76ac0c0dbd790a1e003d2fc098a297bfe82a422c129046e9d4e67e6ed3d820f0
