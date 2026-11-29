@@ -35,6 +35,8 @@ study2:
     batch_size: 4
   feasibility_check: {model: qwen3-8b, seed: 0, dir: ~/cap-prune-runs/unstructured-feasibility/qwen3-8b}
   regeneration_check: {seed: 0, level: 0.05}   # this level is pruned twice per model at the freeze; the hashes must agree
+  original_path_check: {seed: 0, level: 0.05, models: [qwen3-4b, qwen3-14b, granite-3.3-8b]}   # and once with the original
+                                 # (uncached) Wanda path: the same hash (Qwen3-8B: the feasibility hashes, at 8 levels)
   score_proxy_shapes: [[16, 2048], [128, 256]]  # memory check on C4 text, 32,768-token batches
   tokens: {shots: [0, 5]}
   gpu_hours_cap: 45             # the core study; above it: stop and ask (user, 2026-11-28)

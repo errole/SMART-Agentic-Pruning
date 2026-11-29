@@ -408,6 +408,22 @@ def freeze(cfg: dict, key: str) -> Path:
             del st2
             if h2 != mh:
                 raise SystemExit(f"{key} {name}: a second generation gave a different mask; stop")
+        oc = S.get("original_path_check") or {}
+        if key in oc.get("models", []) and s == int(oc["seed"]) and abs(x - float(oc["level"])) < 1e-12:
+            r3 = restore_dense(model, units, snap)  # the same level with the original (uncached) path: the same mask
+            live.reset()
+            st3 = PruneState(units, "unstructured")
+            tq3 = time.perf_counter()
+            sequential_wanda(model, st3, live, calib, x, cfg, batch_size=bs, cache_inputs=False)
+            torch.cuda.synchronize(dev)
+            h3 = uf.mask_hash(st3.masks)
+            entry["original_path_check"] = {"hash": h3, "match": h3 == mh, "seconds": time.perf_counter() - tq3,
+                                            "restore_seconds": r3["seconds"]}
+            del st3
+            gc.collect()
+            torch.cuda.empty_cache()
+            if h3 != mh:
+                raise SystemExit(f"{key} {name}: the original path gave a different mask than the cached path; stop")
         entry["calibration_windows_sha256"] = cal_rec["seeds"][str(s)]["windows_sha256"]
         entry["meta"] = _meta()
         atomic_write_json(lp, entry)
