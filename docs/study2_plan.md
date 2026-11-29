@@ -1,6 +1,6 @@
 # Study 2 plan (registered 2026-11-28)
 
-**Status: REGISTRATION IN PROGRESS. This version is NOT registered: the registration hashes of §1 are pending.**
+**Status: REGISTERED.**
 * This file is committed with every model's registration hash (§1):
   * before any new model is scored on anything (its admissibility test included);
   * before any sealed item of any model is read.
@@ -29,15 +29,26 @@ model size, and on how sparsity is allocated across layers?
 
 | role | key | model | revision | split seed | registration (first 16 hex of SHA-256) |
 |---|---|---|---|---|---|
-| size ladder | `qwen3-4b` | Qwen/Qwen3-4B | `1cfa9a7208912126459214e8b04321603b3df60c` | 2026112801 | ⟨REG_qwen3-4b⟩ |
+| size ladder | `qwen3-4b` | Qwen/Qwen3-4B | `1cfa9a7208912126459214e8b04321603b3df60c` | 2026112801 | `fdc4a931532179be` (sealed 2026-11-28 at `3f26f64`) |
 | size ladder | `qwen3-8b` | Qwen/Qwen3-8B | `b968826d9c46dd6066d109eabc6255188de91218` | 2026112701 | `f96e8ef2739c316c` (sealed 2026-11-27; admissible) |
-| size ladder | `qwen3-14b` | Qwen/Qwen3-14B | `40c069824f4251a91eefaf281ebe4c544efd3e18` | 2026112802 | ⟨REG_qwen3-14b⟩ |
-| second family | `granite-3.3-8b` | ibm-granite/granite-3.3-8b-instruct | `51dd4bc2ade4059a6bd87649d68aa11e4fb2529b` | 2026112803 | ⟨REG_granite-3.3-8b⟩ |
+| size ladder | `qwen3-14b` | Qwen/Qwen3-14B | `40c069824f4251a91eefaf281ebe4c544efd3e18` | 2026112802 | `ce1acbf8cb59000b` (sealed 2026-11-28 at `3f26f64`) |
+| second family | `granite-3.3-8b` | ibm-granite/granite-3.3-8b-instruct | `51dd4bc2ade4059a6bd87649d68aa11e4fb2529b` | 2026112803 | `d3afea99366336ee` (sealed 2026-11-28 at `3f26f64`) |
+
+**Full registration hashes (SHA-256 of `~/cap-prune-runs/confirmatory/<key>/registration.json`):**
+* `qwen3-4b`: `fdc4a931532179beec5b9e914b41f17ba6d07f869bebfa9472378759090b82a9`
+* `qwen3-8b`: `f96e8ef2739c316cba0c16626043d4f612e4d77106ac5074d32b8a68e4820a48`
+* `qwen3-14b`: `ce1acbf8cb59000b1581c66c891a40bd4488f08e6ad1121d59655fa0785bdf06`
+* `granite-3.3-8b`: `d3afea99366336ee245c72ef6358f7bfc3da33f0ab9077ca90d788a5419b6754`
+
+**The sealed sets.** Each model has 13,100 confirmation items (STEM 3,600, Humanities 3,000, Social Sciences 3,000,
+Other 3,500), with no shortfall. Its gate pool has 11,132 items, its probe 400 and its hold-out 800. Each model's sets
+are drawn with its own split seed, so the sets differ between models.
 
 **Pins and licences.**
 * Weight files are pinned by SHA-256 in each model's confirmatory config. Every run verifies them.
 * All four are post-trained releases, as Qwen3-8B is.
-* All four are Apache-2.0 and not gated.
+* All four are Apache-2.0 and not gated. Granite's snapshot has no LICENSE file; its model card declares Apache-2.0.
+* Qwen3-4B and Qwen3-14B have tokenizer files identical to Qwen3-8B's, so their C4 windows are token-identical.
 
 **Excluded from every claim:** Qwen3-1.7B, the development model, is exploratory only, because its items are seen.
 
@@ -90,6 +101,11 @@ and the power estimates of §8. The design is not blind to that model.
 * **The three seeds' windows are disjoint.**
 * If a model's continued pool did not reproduce its first 256 windows, that model would keep the earlier scheme
   (`calibration_indices(seed, 128)` over the 256-window pool, so the seeds overlap), and this would be reported.
+* **Checked on 2026-11-28, before this registration,** for all four models: the continued pool reproduces the first
+  256 windows byte for byte, the three seeds are disjoint, and Qwen3-8B's seed 0 equals the feasibility windows.
+  (`~/cap-prune-runs/study2/<key>/calibration/calibration.json`.)
+* The 384-window pools are the same for the three Qwen models (pool SHA-256 `6cbcd28ea60040c4…`; Granite
+  `c00b68a126c7f86e…`).
 * **Consequence for Qwen3-8B:** seed 0 must reproduce the feasibility run's mask hashes at the shared levels (5, 10,
   15, 20, 25, 30, 35 and 40 %). This is checked at the freeze.
 
@@ -178,7 +194,14 @@ or checkpoint divided by all model parameters (embeddings and head included); 0 
     2026-11-27; size proved ≤ 0.05) replaces the CP union bound in the same IUT and fixed sequence.
   * Labelled "secondary bound; method development".
 * **S2, the claim at a 2-point limit** (CP union).
-* **S3, 5-shot MMLU accuracy** of the dense model and of each run's claimed level, on all 13,100 sealed items.
+* **S3, 5-shot MMLU accuracy** of the dense model and of each run's claimed level, on all 13,100 sealed items, with
+  the scorer's 5-shot prompt.
+  * Each item gets up to 5 exemplars from MMLU dev of its own subject. There are fewer only when the prompt would exceed
+    2,048 tokens.
+  * **Most MMLU-CF items get none:** MMLU-CF's subject names (biology, business, …) match no MMLU dev subject. On
+    Qwen3-8B's screening pool, 4,538 of its 5,005 MMLU-CF items have 0 exemplars and 467 have 5.
+  * So S3 is 5-shot for MMLU items and mostly 0-shot for MMLU-CF items. It is reported overall and separately for the
+    MMLU and the MMLU-CF items.
 * **S4, C4 validation perplexity relative to dense,** at the claimed level and at the first failing level. It is
   measured at every level at the freeze.
 * **S5, paired disagreement per level:** lost + gained, per category.
@@ -259,7 +282,25 @@ These are planning numbers, not claims (⟨`~/cap-prune-runs/study2-groundwork/p
 
 **The cap.** If the core study's total exceeds 45 GPU hours (`study2 cost`), the study stops and the user decides.
 
-⟨COST_TABLE⟩
+**Counted on 2026-11-28 before this registration** (`~/cap-prune-runs/study2/tokens.json`, `cost.json`):
+* mean prompt length about 105 tokens at 0-shot and about 460 at 5-shot (Qwen tokenizer);
+* about 123 and 526 tokens with Granite's.
+
+**How the time is estimated.** Scoring time is tokens × seconds per token.
+* The rate is the identical-batch scorer's on Qwen3-8B in the feasibility run: 232 µs per token, 0-shot.
+* Other models are scaled by prunable parameters until their admissibility test measures their speed.
+* Pruning, restore and perplexity times are the groundwork's until the freeze measures them.
+
+| model | sealed tokens, 0-shot | sealed tokens, 5-shot (S3) | dense 0-shot | 3 seeds × 12 levels | S3 (dense + 3 claims) | total |
+|---|---|---|---|---|---|---|
+| Qwen3-4B | 1.30 M | 5.73 M | 3 min | 2.3 h | 0.8 h | **3.2 h** |
+| Qwen3-8B | 1.30 M | 5.76 M | 5 min | 4.3 h | 1.5 h | **5.9 h** |
+| Qwen3-14B | 1.30 M | 5.75 M | 10 min | 8.2 h | 2.8 h | **11.3 h** |
+| Granite-3.3-8B-Instruct | 1.52 M | 6.60 M | 7 min | 5.5 h | 2.0 h | **7.7 h** |
+| **core study** | | | | | | **≈ 28 h, within the 45-hour cap** |
+
+**The estimate is redone** with the measured admissibility rates and freeze times, and reported before confirmation.
+If it exceeds 45 hours, the study stops and the user decides.
 
 **Arm A** (Qwen3-8B, 3 seeds): about 7.5–12 h of GPU, plus 1–3 h of controller waiting and the API cost under the
 approved cap. The API cost is estimated from token counts before arm A starts (§4).
