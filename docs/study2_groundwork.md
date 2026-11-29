@@ -22,7 +22,7 @@
 
 **Tests:** `tests/test_study2_groundwork.py`.
 
-The draft plan built on this groundwork is [`study2_plan_DRAFT.md`](study2_plan_DRAFT.md).
+The plan built on this groundwork is [`study2_plan.md`](study2_plan.md) (drafted here, registered 2026-11-28).
 
 ## P1. Wanda with cached block inputs
 

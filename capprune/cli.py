@@ -35,6 +35,8 @@
                     build-eval | run | analyze
   groundwork        EXPLORATORY study 2 groundwork (no benchmark item scored): wanda-speed | memory | exact-test |
                     letters | candidates | power | accounting
+  study2            study 2 (docs/study2_plan.md, registered), before confirmation: calibration | tokens | cost |
+                    freeze | freeze-list
   results-index     one index of every experiment: configs, code hashes, commit, reports, headline numbers
   backup            zip the runs root with a per-file SHA-256 manifest and copy it to verified destinations
                     (the live run itself: `supervise` with a `kind: ranked_search` method)
@@ -495,6 +497,21 @@ def cmd_groundwork(args) -> int:
     return 0
 
 
+def cmd_study2(args) -> int:
+    from . import study2 as s2
+    from .utils.log import setup_logging
+
+    setup_logging()
+    cfg = _cfg(args)
+    if args.phase in ("calibration", "freeze") and not args.model:
+        raise SystemExit(f"study2 {args.phase} needs --model")
+    p = {"calibration": lambda: s2.calibration(cfg, args.model), "tokens": lambda: s2.tokens(cfg),
+         "cost": lambda: s2.cost(cfg), "freeze": lambda: s2.freeze(cfg, args.model),
+         "freeze-list": lambda: s2.freeze_list(cfg)}[args.phase]()
+    print(f"\nwritten: {p}")
+    return 0
+
+
 def cmd_paper_a(args) -> int:
     from .paper_a import build
 
@@ -643,6 +660,10 @@ def main(argv=None) -> int:
     p.add_argument("phase", choices=["wanda-speed", "memory", "exact-test", "letters", "candidates", "power", "accounting"])
     p.add_argument("--model", choices=["qwen3-1.7b", "qwen3-8b"])
     p.set_defaults(fn=cmd_groundwork)
+    p = sub.add_parser("study2", help="study 2 (docs/study2_plan.md, registered): the phases before confirmation"); common(p)
+    p.add_argument("phase", choices=["calibration", "tokens", "cost", "freeze", "freeze-list"])
+    p.add_argument("--model", choices=["qwen3-4b", "qwen3-8b", "qwen3-14b", "granite-3.3-8b"])
+    p.set_defaults(fn=cmd_study2)
     p = sub.add_parser("paper-a", help="paper A figures and tables from run files (matplotlib)"); common(p)
     p.add_argument("--out", default="docs/paper/workshop")
     p.set_defaults(fn=cmd_paper_a)

@@ -190,7 +190,7 @@ and reproduced here.
 **Note, 2026-11-27: the registered fix of candidate (ii) (grid v2).**
 
 **Context.** This is the fix the note of 2026-11-25 requires before candidate (ii) is used in a confirmatory analysis.
-It was made for the draft of study 2 ([`study2_plan_DRAFT.md`](study2_plan_DRAFT.md)). Details and run files:
+It was made for the draft of study 2 ([`study2_plan.md`](study2_plan.md)). Details and run files:
 [`study2_groundwork.md`](study2_groundwork.md) P4.
 
 **The fix:** a refined grid, plus a check off the grid that is a proof.
