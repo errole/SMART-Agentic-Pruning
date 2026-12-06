@@ -341,7 +341,7 @@ def _unstructured(root: Path, folder: str) -> list[str]:
 def _allocation(root: Path, folder: str) -> list[str]:
     A = _opt(root / folder / "analysis" / "analysis.json")
     P = _opt(root / folder / "partd" / "partd.json")
-    out = ["EXPLORATORY (Qwen3-4B: its screening pool, sealed set unopened; SEARCH half for the search, GATE half read "
+    out = ["EXPLORATORY (Qwen3-4B: its screening pool; this experiment opened no sealed set; SEARCH half for the search, GATE half read "
            "once after the selection was committed; Part D: Qwen3-8B's feasibility evaluation set)"]
     if A:
         out.append(f"selected allocation: {A['selection']['selected']['name']}; verdict: {A['verdict']}")
