@@ -338,7 +338,25 @@ def _unstructured(root: Path, folder: str) -> list[str]:
     return out
 
 
-EXTRACTORS = {"confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
+def _allocation(root: Path, folder: str) -> list[str]:
+    A = _opt(root / folder / "analysis" / "analysis.json")
+    P = _opt(root / folder / "partd" / "partd.json")
+    out = ["EXPLORATORY (Qwen3-4B: its screening pool, sealed set unopened; SEARCH half for the search, GATE half read "
+           "once after the selection was committed; Part D: Qwen3-8B's feasibility evaluation set)"]
+    if A:
+        out.append(f"selected allocation: {A['selection']['selected']['name']}; verdict: {A['verdict']}")
+        if "D" in A:
+            D = A["D"]
+            out.append(f"D (worst-category loss, uniform 35 % minus selected at 35 %, GATE, seeds 0-2) = "
+                       f"{100 * D['D']:+.2f} points, 95 % interval [{100 * D['ci95'][0]:+.2f}, {100 * D['ci95'][1]:+.2f}], "
+                       "per seed " + ", ".join(f"{100 * x:+.2f}" for x in D["D_per_seed"]))
+    if P:
+        out.append(f"Part D (Qwen3-8B, mask-only MLP channels, 3,328 per step): reach {P['reach_steps']} steps = "
+                   f"{100 * P['reach_share_of_all_parameters']:.2f} % of all parameters ({P['reading']})")
+    return out
+
+
+EXTRACTORS = {"allocation": _allocation, "confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
               "matched_signals": _matched_signals, "matched_signals_ordinary": _matched_signals_ordinary, "search_runs": _search_runs, "ranked_run": _ranked_run, "boundary": _boundary, "compare": _compare,
               "ranker": _ranker, "fixed_state": _fixed_state, "gap": _gap, "adaptive_replay": _adaptive_replay,
               "gate_design": _gate_design}
