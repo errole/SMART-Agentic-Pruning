@@ -48,6 +48,7 @@ allocation:
     sigma_min: 0.005
     sigma_max: 0.10
   rescore_top: 5
+  budget_hours: 16               # Parts A-C, both cards: no new task is handed out once the recorded wall time reaches it
   bootstrap: {resamples: 10000, seed: 2026120603}
   verdict: {go_min: 0.01, nogo_upper: 0.01, max_go_needs: 0.03}
   ridge: {folds: 5, seed: 2026120604, alphas: [0.001, 0.01, 0.1, 1, 10, 100, 1000]}

@@ -60,22 +60,7 @@ def _brief(m: dict) -> dict:
 
 
 def gpu_hours(cfg: dict) -> dict:
-    """Per card: the sum over launches of each worker's wall time (the last record of each launch), by phase."""
-    p = ah.out_dir(cfg) / "gpu_time.jsonl"
-    if not p.exists():
-        return {}
-    last: dict = {}
-    for line in p.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            r = json.loads(line)
-            last[(r["launch"], r["phase"], r["card"])] = r
-    out: dict = {}
-    for (launch, phase, card), r in last.items():
-        c = out.setdefault(str(card), {"uuid": r["uuid"], "hours": 0.0, "by_phase": {}})
-        c["hours"] += r["seconds"] / 3600
-        c["by_phase"][phase] = c["by_phase"].get(phase, 0.0) + r["seconds"] / 3600
-    out["total_hours"] = sum(v["hours"] for k, v in out.items() if k != "total_hours")
-    return out
+    return ah.gpu_hours(cfg)
 
 
 # ============================================================================ A3 + A4
@@ -85,10 +70,17 @@ def attainability(cfg: dict) -> Path:
     table = []
     for x in A["reference_levels"]:
         m = model_losses(cfg, "search", [ah.uniform_id(s, x) for s in seeds])
+        frozen = []
+        for s, r in zip(seeds, m["results"]):  # Study 2's frozen masks exist at some levels (not at 37.5 %)
+            try:
+                fh = ah.frozen_hash(cfg, s, x)
+            except SystemExit:
+                fh = None
+            frozen.append({"seed": s, "frozen": fh, "match": None if fh is None else r["mask_hash"] == fh})
         table.append({"level": float(x), **_brief(m),
                       "seconds": [r["seconds"] for r in m["results"]],
                       "zeroed": m["results"][0]["zeroed"], "share_of_all": m["results"][0]["share_of_all"],
-                      "mask_hashes": [r["mask_hash"] for r in m["results"]]})
+                      "mask_hashes": [r["mask_hash"] for r in m["results"]], "study2_frozen": frozen})
     ref = model_losses(cfg, "search", [ah.uniform_id(s, 0.35) for s in seeds])
     alt = model_losses(cfg, "search", [ah.uniform_id(s, 0.325) for s in seeds])
     B = A["bootstrap"]

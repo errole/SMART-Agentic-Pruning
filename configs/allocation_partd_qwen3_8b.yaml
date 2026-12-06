@@ -40,6 +40,7 @@ partd:
   method: mask_only_top1
   seed: 0
   max_steps: 30
+  budget_hours: 6              # Part D: no new step once the recorded wall time reaches it
   past_reach: 2                # stop scoring two steps past the reach
   reach_limit: 0.02            # every category within 2.0 points of dense (point estimate), at this and every earlier step
   readings: {closed_below: 0.08, study_from: 0.127}   # reach as a share of ALL parameters

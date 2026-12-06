@@ -1219,6 +1219,10 @@ def run(cfg: dict, phase: str, cards: list[int], config_path: str) -> Path:
         started[c] = time.time()
         threading.Thread(target=_reader, args=(procs[c], q, c), daemon=True).start()
     acct = od / "gpu_time.jsonl"
+    budget = float(_A(cfg).get("budget_hours", float("inf")))
+    past = gpu_hours(cfg).get("total_hours", 0.0)  # every earlier launch of Parts A-C, both cards
+    if past >= budget:
+        raise SystemExit(f"the GPU budget is spent: {past:.2f} of {budget:.1f} hours recorded")
 
     def account(final: bool = False):
         with open(acct, "a", encoding="utf-8") as fh:
@@ -1239,6 +1243,11 @@ def run(cfg: dict, phase: str, cards: list[int], config_path: str) -> Path:
                 stopped = True
                 log.info("STOP file found: no new tasks; waiting for %s",
                          [v["id"] for v in in_flight.values() if v] or "nothing")
+            spent = past + sum(time.time() - started[c] for c in cards) / 3600
+            if spent >= budget and not stopped:
+                stopped = "budget"
+                log.warning("the GPU budget is reached (%.2f of %.1f hours): no new tasks; waiting for %s", spent, budget,
+                            [v["id"] for v in in_flight.values() if v] or "nothing")
             if stopped and len(ready) == len(cards) and all(v is None for v in in_flight.values()):
                 break
             for c in sorted(ready):
@@ -1292,12 +1301,33 @@ def run(cfg: dict, phase: str, cards: list[int], config_path: str) -> Path:
         account(final=True)
     if error:
         raise SystemExit(error)
+    if stopped == "budget":
+        raise SystemExit(f"the GPU budget of {budget:.1f} hours is reached: stop and report")
     if stopped:
         log.info("stopped on request (%s): remove it and launch again to continue", stop_file)
         return od
     if phase == "check":
         return check_summary(cfg, cards)
     return od
+
+
+def gpu_hours(cfg: dict) -> dict:
+    """Per card: the sum over launches of each worker's wall time (the last record of each launch), by phase."""
+    p = out_dir(cfg) / "gpu_time.jsonl"
+    if not p.exists():
+        return {}
+    last: dict = {}
+    for line in p.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            r = json.loads(line)
+            last[(r["launch"], r["phase"], r["card"])] = r
+    out: dict = {}
+    for (launch, phase, card), r in last.items():
+        c = out.setdefault(str(card), {"uuid": r["uuid"], "hours": 0.0, "by_phase": {}})
+        c["hours"] += r["seconds"] / 3600
+        c["by_phase"][phase] = c["by_phase"].get(phase, 0.0) + r["seconds"] / 3600
+    out["total_hours"] = sum(v["hours"] for k, v in out.items() if k != "total_hours")
+    return out
 
 
 def check_summary(cfg: dict, cards: list[int]) -> Path:

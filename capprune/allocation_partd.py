@@ -159,6 +159,10 @@ def trajectory(cfg: dict, card: int, config_path: str) -> Path:
         raise SystemExit("this config must not name a sealed id list or a sealed registration")
     plan = plan_record(cfg)
     data = data_record(cfg)
+    budget = float(_P(cfg)["budget_hours"])
+    past = gpu_hours(cfg).get("total_hours", 0.0)
+    if past >= budget:
+        raise SystemExit(f"the Part D GPU budget is spent: {past:.2f} of {budget:.1f} hours")
     g = guard_cards([card])
     uuid = g["cards"][card]
     launch = time.strftime("%Y%m%d-%H%M%S")
@@ -179,6 +183,10 @@ def trajectory(cfg: dict, card: int, config_path: str) -> Path:
                 break
             except subprocess.TimeoutExpired:
                 _account(cfg, launch, "trajectory", card, uuid, t0, False)
+                if past + (time.time() - t0) / 3600 >= budget:
+                    p.terminate()
+                    p.wait(timeout=600)
+                    raise SystemExit(f"the Part D GPU budget of {budget:.1f} hours is reached: stop and report")
     finally:
         if p.poll() is None:
             p.kill()
@@ -388,8 +396,12 @@ def score(cfg: dict, card: int) -> Path:
     order = ref["order"]
     dense_vec, cand_vecs, worst, dense_changes = None, {}, [], {}
     t = 0
+    budget = float(P["budget_hours"])
     try:
         while t < steps_to_score(worst, limit, past, L):
+            spent = gpu_hours(cfg).get("total_hours", 0.0)
+            if spent >= budget and not (sd / f"T{t + 1:02d}.json").exists():
+                raise SystemExit(f"the Part D GPU budget of {budget:.1f} hours is reached ({spent:.2f}): stop and report")
             t += 1
             o = order[t - 1]
             fp = sd / f"T{t:02d}.json"
