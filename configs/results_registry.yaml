@@ -209,6 +209,14 @@ experiments:
     docs: docs/unstructured_feasibility_report.md
     extractor: unstructured
     label: exploratory (Qwen3-1.7B seen items; Qwen3-8B screening pool, sealed first; plan 805b7a5 committed before any model was scored)
+  - id: allocation-headroom
+    title: "EXPLORATORY: with the same number of weights zeroed as uniform 35 %, does a non-uniform Wanda allocation across layers and matrix types lose less in the worst MMLU category? (Qwen3-4B); Part D: mask-only MLP-channel reach on Qwen3-8B"
+    folder: allocation-headroom
+    configs: [configs/allocation_headroom.yaml, configs/allocation_partd_qwen3_8b.yaml, docs/allocation_headroom_plan.md, docs/allocation_headroom_selection.json]
+    reports: [allocation-headroom/analysis/analysis.md, allocation-headroom/attainability/attainability.json, allocation-headroom/partd/partd.json]
+    docs: docs/allocation_headroom_report.md
+    extractor: allocation
+    label: exploratory (screening-pool items; plan f2f2eb6 committed before any search trial or Part D step)
   - id: kl-probe-smoke-qwen
     title: "GPU smoke test of the amendment-2 proposer (KL probe after a rank-1 rejection, counterfactual log) on Qwen3-1.7B"
     folder: _smoke/kl-probe-qwen

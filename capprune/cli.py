@@ -37,6 +37,9 @@
                     letters | candidates | power | accounting
   study2            study 2 (docs/study2_plan.md, registered), before confirmation: calibration | tokens | cost |
                     freeze | freeze-list
+  allocation        EXPLORATORY allocation headroom search (Qwen3-4B): split | run --phase P --cards C |
+                    attainability | select | analyze
+  allocation-partd  EXPLORATORY Part D (Qwen3-8B, mask-only MLP channels): trajectory --card C | reference | score --card C
   results-index     one index of every experiment: configs, code hashes, commit, reports, headline numbers
   backup            zip the runs root with a per-file SHA-256 manifest and copy it to verified destinations
                     (the live run itself: `supervise` with a `kind: ranked_search` method)
@@ -512,6 +515,49 @@ def cmd_study2(args) -> int:
     return 0
 
 
+def cmd_allocation(args) -> int:
+    import os
+
+    if args.phase != "worker":  # the driver and the CPU phases never touch a GPU
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+    from . import allocation_analysis as aa
+    from . import allocation_headroom as ah
+    from .utils.log import setup_logging
+
+    cfg = _cfg(args)
+    if args.phase == "worker":
+        return ah.worker(cfg, args.run_phase)
+    setup_logging()
+    if args.phase == "run":
+        if not args.run_phase or not args.cards:
+            raise SystemExit("allocation run needs --phase and --cards")
+        p = ah.run(cfg, args.run_phase, [int(c) for c in args.cards.split(",")], args.config)
+    else:
+        p = {"split": lambda: ah.split(cfg), "attainability": lambda: aa.attainability(cfg),
+             "select": lambda: aa.select(cfg), "analyze": lambda: aa.analyze(cfg)}[args.phase]()
+    print(f"\nwritten: {p}")
+    return 0
+
+
+def cmd_allocation_partd(args) -> int:
+    import os
+
+    # one card, PCI order; the CPU phase never touches a GPU (the trajectory's own process is pinned by its launcher)
+    os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
+    if args.phase in ("trajectory", "score") and args.card is None:
+        raise SystemExit(f"allocation-partd {args.phase} needs --card")
+    os.environ["CUDA_VISIBLE_DEVICES"] = str(args.card) if args.phase == "score" else ""
+    from . import allocation_partd as pd
+    from .utils.log import setup_logging
+
+    cfg = _cfg(args)
+    setup_logging()
+    p = {"trajectory": lambda: pd.trajectory(cfg, int(args.card), args.config), "reference": lambda: pd.reference(cfg),
+         "score": lambda: pd.score(cfg, int(args.card))}[args.phase]()
+    print(f"\nwritten: {p}")
+    return 0
+
+
 def cmd_paper_a(args) -> int:
     from .paper_a import build
 
@@ -664,6 +710,17 @@ def main(argv=None) -> int:
     p.add_argument("phase", choices=["calibration", "tokens", "cost", "freeze", "freeze-list"])
     p.add_argument("--model", choices=["qwen3-4b", "qwen3-8b", "qwen3-14b", "granite-3.3-8b"])
     p.set_defaults(fn=cmd_study2)
+    p = sub.add_parser("allocation", help="EXPLORATORY: allocation headroom search on Qwen3-4B "
+                                          "(docs/allocation_headroom_plan.md)"); common(p)
+    p.add_argument("phase", choices=["split", "run", "attainability", "select", "analyze", "worker"])
+    p.add_argument("--phase", dest="run_phase", help="run/worker: check | reference | fixed | search | rescore | gate")
+    p.add_argument("--cards", help="run: comma-separated card indices (PCI order), one worker per card")
+    p.set_defaults(fn=cmd_allocation)
+    p = sub.add_parser("allocation-partd", help="EXPLORATORY: allocation headroom Part D on Qwen3-8B "
+                                                "(docs/allocation_headroom_plan.md)"); common(p)
+    p.add_argument("phase", choices=["trajectory", "reference", "score"])
+    p.add_argument("--card", type=int, help="trajectory/score: the one card (PCI order)")
+    p.set_defaults(fn=cmd_allocation_partd)
     p = sub.add_parser("paper-a", help="paper A figures and tables from run files (matplotlib)"); common(p)
     p.add_argument("--out", default="docs/paper/workshop")
     p.set_defaults(fn=cmd_paper_a)
