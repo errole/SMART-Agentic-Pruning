@@ -1,0 +1,60 @@
+# Allocation headroom, Part D (EXPLORATORY; docs/allocation_headroom_plan.md, Part D). The mask-only (no-refit) arm of
+# the compensation feasibility experiment, moved to Qwen3-8B: gradient top-1 MLP-channel removal, no gate (a
+# perplexity screen with tau = 1e9 accepts every proposal and records C4 perplexity), scored on Qwen3-8B's existing
+# unstructured-feasibility evaluation set (9,927 items of its screening pool). One card; nothing here is certified.
+#
+#   python -m capprune allocation-partd trajectory --config configs/allocation_partd_qwen3_8b.yaml --card 1   # 30 steps
+#   python -m capprune allocation-partd reference  --config configs/allocation_partd_qwen3_8b.yaml           # freeze the order (CPU)
+#   python -m capprune allocation-partd score      --config configs/allocation_partd_qwen3_8b.yaml --card 1   # reach
+#
+# Inherited from compensation_feasibility.yaml (-> gradient_live.yaml -> ranker.yaml -> ...): the method
+# mask_only_top1, the structured MLP-channel operator (64-channel blocks, 0.875 per-unit cap), the candidate generator,
+# the gradient ranking, the profiling protocol (profile seed 0) and keep_all_masks. Changed for Qwen3-8B: the model,
+# its prepared data, the step (user decision 2026-12-06: 4 units x 13 blocks x 64 = 3,328 channels = 0.752 % of its MLP
+# channels, the geometry fixed in configs/confirmatory_qwen3_8b.yaml) and the cap of 30 proposals. No sealed id list is
+# read (ranked_search.sealed_confirmation stays unset: the trajectory scores no MMLU item); the screening pool is checked
+# against the registration's set hashes instead.
+extends: compensation_feasibility.yaml
+
+model:
+  name_or_path: Qwen/Qwen3-8B
+  revision: b968826d9c46dd6066d109eabc6255188de91218
+
+experiment:
+  runs_dir: ~/cap-prune-runs/allocation-headroom/partd/trajectory
+  data_dir: ~/cap-prune-runs/data-qwen3-8b
+
+ranker:
+  step_blocks: 52
+  shortlist: {units_per_action: 4, blocks_per_unit: 13, window_starts: [0, 4, 8, 12, 16, 20, 24, 28, 32]}
+
+ranked_search:
+  max_proposals: 30            # the task's cap: 30 steps = 14.98 % of all parameters
+
+compensation:
+  out_dir: ~/cap-prune-runs/allocation-headroom/partd/_unused   # the compensation commands are not run on this config
+
+partd:
+  out_dir: ~/cap-prune-runs/allocation-headroom/partd
+  plan_config: configs/allocation_headroom.yaml   # its plan must be committed before any Part D step
+  method: mask_only_top1
+  seed: 0
+  max_steps: 30
+  past_reach: 2                # stop scoring two steps past the reach
+  reach_limit: 0.02            # every category within 2.0 points of dense (point estimate), at this and every earlier step
+  readings: {closed_below: 0.08, study_from: 0.127}   # reach as a share of ALL parameters
+  references: {qwen3_1_7b_channels: 0.0594, qwen3_8b_wanda: 0.2543}
+  model_files:                 # = configs/confirmatory_qwen3_8b.yaml (read only)
+    model-00001-of-00005.safetensors: 31d6a825ae35f11fb85b195b4c42c146c051e446433125a215336abdf95cbf5f
+    model-00002-of-00005.safetensors: 5991236cea6fe21f3d43cab0f0e84448734fbbe0789816202989f2ddc9d18282
+    model-00003-of-00005.safetensors: c5185c4794be2d8a9784d5753c9922db38df478ce11f9ed0b415b7304d896836
+    model-00004-of-00005.safetensors: b5ee7de71fbf17db3d5704e0c8f2bc7d005ca9e1d7ca2aeb19827b0cfcaa917a
+    model-00005-of-00005.safetensors: 20c2d6366ab85c90786ccdd829cd2b9e7d30ef3b2ebbb998280e7e4014b542ff
+  registration: ~/cap-prune-runs/confirmatory/qwen3-8b/registration.json   # read only; sealed/ never opened
+  registration_sha256: f96e8ef2739c316cba0c16626043d4f612e4d77106ac5074d32b8a68e4820a48
+  eval:                        # the unstructured feasibility experiment's Qwen3-8B set, read only
+    dir: ~/cap-prune-runs/unstructured-feasibility/qwen3-8b
+    items_file_sha256: 50115837ebe28395c60dd4560514f1c12f953634ee1af092b422cc23ce333e74
+    batch: 100                 # = unstructured_feasibility.yaml: identical batches, question_order(seed 2026), 0-shot,
+    order_seed: 2026           #   32,768-token budget
+  testing: {shots: 0, max_batch_tokens: 32768}

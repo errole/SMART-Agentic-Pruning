@@ -77,8 +77,24 @@ def rc_of(cfg: dict) -> dict:
     return s2.model_rc(cfg, model_key(cfg))
 
 
+_CODE_FILES = ("capprune/allocation_headroom.py", "capprune/allocation_analysis.py", "capprune/allocation_partd.py",
+               "capprune/pruning/wanda.py", "capprune/pool_signals.py", "capprune/study2.py")
+_PROCESS_GIT: dict = {}
+
+
+def process_git() -> dict:
+    """The commit, tree state and code-file hashes when this process first asked: the code it loaded (a later edit of the
+    working tree, e.g. a document written while a launch runs, does not change what a running process executes)."""
+    if not _PROCESS_GIT:
+        _PROCESS_GIT.update({"commit": _git("rev-parse", "HEAD"), "clean_tree": _git("status", "--porcelain") == "",
+                             "code_sha256": {f: sha256_file(REPO / f)[:16] for f in _CODE_FILES if (REPO / f).exists()},
+                             "at": time.time()})
+    return dict(_PROCESS_GIT)
+
+
 def _meta() -> dict:
-    """``unstructured_feasibility._meta``, safe in the driver and the CPU phases (no card visible there)."""
+    """``unstructured_feasibility._meta``, safe in the driver and the CPU phases (no card visible there). ``commit`` and
+    ``clean_tree`` are this process's at its start (``process_git``); ``tree_now`` is the state at writing."""
     import torch
 
     gpu = None
@@ -88,8 +104,10 @@ def _meta() -> dict:
                 gpu = torch.cuda.get_device_name(0)
         except (AssertionError, RuntimeError):
             gpu = None
-    return {"commit": _git("rev-parse", "HEAD"), "clean_tree": _git("status", "--porcelain") == "", "gpu": gpu,
-            "torch": torch.__version__, "written_at": time.time()}
+    pg = process_git()
+    return {"commit": pg["commit"], "clean_tree": pg["clean_tree"], "code_sha256": pg["code_sha256"],
+            "tree_now": {"commit": _git("rev-parse", "HEAD"), "clean": _git("status", "--porcelain") == ""},
+            "gpu": gpu, "torch": torch.__version__, "written_at": time.time()}
 
 
 def lname(x: float) -> str:
@@ -1052,6 +1070,8 @@ def worker(cfg: dict, phase: str) -> int:
     """One card. Reads tasks from stdin (one JSON line each), writes protocol lines to stdout; logs go to stderr."""
     import logging
 
+    process_git()  # the code this worker runs: recorded at its start
+
     root = logging.getLogger("capprune")
     root.handlers.clear()
     h = logging.StreamHandler(sys.stderr)
@@ -1165,6 +1185,7 @@ def run(cfg: dict, phase: str, cards: list[int], config_path: str) -> Path:
     if phase not in PHASES:
         raise SystemExit(f"--phase must be one of {PHASES}")
     od = out_dir(cfg)
+    process_git()
     if phase != "check":
         ck = od / "check" / "check.json"
         if not ck.exists():
@@ -1207,12 +1228,21 @@ def run(cfg: dict, phase: str, cards: list[int], config_path: str) -> Path:
 
     in_flight: dict[int, dict | None] = {c: None for c in cards}
     ready: set[int] = set()
-    error = None
+    error = stopped = None
+    stop_file = od / "STOP"
     log.info("launch %s phase %s on cards %s", launch, phase, cards)
     try:
         while True:
+            # a clean stop: while ``<out_dir>/STOP`` exists no new task is handed out; the launch ends when the tasks
+            # in flight have finished and been written (a later launch continues the same fixed sequence)
+            if stop_file.exists() and not stopped:
+                stopped = True
+                log.info("STOP file found: no new tasks; waiting for %s",
+                         [v["id"] for v in in_flight.values() if v] or "nothing")
+            if stopped and len(ready) == len(cards) and all(v is None for v in in_flight.values()):
+                break
             for c in sorted(ready):
-                if in_flight[c] is None:
+                if in_flight[c] is None and not stopped:
                     sp = src.next(c, {v["_key"] for v in in_flight.values() if v})
                     if sp is not None:
                         in_flight[c] = sp
@@ -1262,6 +1292,9 @@ def run(cfg: dict, phase: str, cards: list[int], config_path: str) -> Path:
         account(final=True)
     if error:
         raise SystemExit(error)
+    if stopped:
+        log.info("stopped on request (%s): remove it and launch again to continue", stop_file)
+        return od
     if phase == "check":
         return check_summary(cfg, cards)
     return od
