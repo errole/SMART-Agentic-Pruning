@@ -356,7 +356,24 @@ def _allocation(root: Path, folder: str) -> list[str]:
     return out
 
 
-EXTRACTORS = {"allocation": _allocation, "confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
+def _study2(root: Path, folder: str) -> list[str]:
+    A = _opt(root / folder / "confirm" / "analysis.json")
+    out = ["CONFIRMATORY (each model's sealed set read once, after its freeze list verified)"]
+    if A:
+        order = ["qwen3-4b", "qwen3-8b", "qwen3-14b", "granite-3.3-8b"]
+        for k in sorted(A["models"], key=lambda x: (order.index(x) if x in order else len(order), x)):
+            runs = A["models"][k]["runs"]
+            out.append(f"{k}: claims " + ", ".join(
+                f"seed {s} {r['claim'] or 'none'} ({100 * r['share_of_all']:.2f} % of all parameters)"
+                for s, r in sorted(runs.items(), key=lambda t: int(t[0]))))
+        H = A["hypotheses"]
+        out.append("; ".join(f"{h} " + (("supported" if v["supported"] else "not supported") if "supported" in v
+                                        else v.get("result", "")) for h, v in H.items())
+                   + f"; freeze list {A['freeze_list_sha256'][:16]}")
+    return out
+
+
+EXTRACTORS = {"allocation": _allocation, "study2": _study2,"confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
               "matched_signals": _matched_signals, "matched_signals_ordinary": _matched_signals_ordinary, "search_runs": _search_runs, "ranked_run": _ranked_run, "boundary": _boundary, "compare": _compare,
               "ranker": _ranker, "fixed_state": _fixed_state, "gap": _gap, "adaptive_replay": _adaptive_replay,
               "gate_design": _gate_design}

@@ -35,8 +35,8 @@
                     build-eval | run | analyze
   groundwork        EXPLORATORY study 2 groundwork (no benchmark item scored): wanda-speed | memory | exact-test |
                     letters | candidates | power | accounting
-  study2            study 2 (docs/study2_plan.md, registered), before confirmation: calibration | tokens | cost |
-                    freeze | freeze-list
+  study2            study 2 (docs/study2_plan.md, registered): calibration | tokens | cost | freeze | freeze-list |
+                    dryrun | confirm (reads a sealed set once) | analyze
   allocation        EXPLORATORY allocation headroom search (Qwen3-4B): split | run --phase P --cards C |
                     attainability | select | analyze
   allocation-partd  EXPLORATORY Part D (Qwen3-8B, mask-only MLP channels): trajectory --card C | reference | score --card C
@@ -506,11 +506,14 @@ def cmd_study2(args) -> int:
 
     setup_logging()
     cfg = _cfg(args)
-    if args.phase in ("calibration", "freeze") and not args.model:
+    from . import study2_confirm as sc
+
+    if args.phase in ("calibration", "freeze", "confirm") and not args.model:
         raise SystemExit(f"study2 {args.phase} needs --model")
     p = {"calibration": lambda: s2.calibration(cfg, args.model), "tokens": lambda: s2.tokens(cfg),
          "cost": lambda: s2.cost(cfg), "freeze": lambda: s2.freeze(cfg, args.model),
-         "freeze-list": lambda: s2.freeze_list(cfg)}[args.phase]()
+         "freeze-list": lambda: s2.freeze_list(cfg), "dryrun": lambda: sc.dryrun(cfg),
+         "confirm": lambda: sc.confirm(cfg, args.model), "analyze": lambda: sc.analyze(cfg)}[args.phase]()
     print(f"\nwritten: {p}")
     return 0
 
@@ -706,8 +709,8 @@ def main(argv=None) -> int:
     p.add_argument("phase", choices=["wanda-speed", "memory", "exact-test", "letters", "candidates", "power", "accounting"])
     p.add_argument("--model", choices=["qwen3-1.7b", "qwen3-8b"])
     p.set_defaults(fn=cmd_groundwork)
-    p = sub.add_parser("study2", help="study 2 (docs/study2_plan.md, registered): the phases before confirmation"); common(p)
-    p.add_argument("phase", choices=["calibration", "tokens", "cost", "freeze", "freeze-list"])
+    p = sub.add_parser("study2", help="study 2 (docs/study2_plan.md, registered): freeze, dry run, confirmation, analysis"); common(p)
+    p.add_argument("phase", choices=["calibration", "tokens", "cost", "freeze", "freeze-list", "dryrun", "confirm", "analyze"])
     p.add_argument("--model", choices=["qwen3-4b", "qwen3-8b", "qwen3-14b", "granite-3.3-8b"])
     p.set_defaults(fn=cmd_study2)
     p = sub.add_parser("allocation", help="EXPLORATORY: allocation headroom search on Qwen3-4B "
