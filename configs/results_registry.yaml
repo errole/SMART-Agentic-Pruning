@@ -209,6 +209,14 @@ experiments:
     docs: docs/unstructured_feasibility_report.md
     extractor: unstructured
     label: exploratory (Qwen3-1.7B seen items; Qwen3-8B screening pool, sealed first; plan 805b7a5 committed before any model was scored)
+  - id: study2
+    title: "Study 2: how much uniform one-shot unstructured Wanda survives per-category certification (3 points), by size (Qwen3-4B, 8B, 14B) and in a second family (Granite-3.3-8B-Instruct)"
+    folder: study2
+    configs: [configs/study2.yaml, configs/confirmatory_qwen3_4b.yaml, configs/confirmatory_qwen3_8b.yaml, configs/confirmatory_qwen3_14b.yaml, configs/confirmatory_granite_8b.yaml, docs/study2_plan.md]
+    reports: [study2/confirm/analysis.md, study2/confirm/analysis.json, study2/freeze_list.json]
+    docs: docs/study2_report.md
+    extractor: study2
+    label: confirmatory (plan f11067e registered before any new model was scored; freeze list 3600b644 before any sealed item was read; arm A not run, H4 not evaluated)
   - id: allocation-headroom
     title: "EXPLORATORY: with the same number of weights zeroed as uniform 35 %, does a non-uniform Wanda allocation across layers and matrix types lose less in the worst MMLU category? (Qwen3-4B); Part D: mask-only MLP-channel reach on Qwen3-8B"
     folder: allocation-headroom
