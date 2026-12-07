@@ -397,8 +397,9 @@ def _nm_generation(root: Path, folder: str) -> list[str]:
         d30 = ", ".join(f"seed {s} {v:+.2f}" for s, v in A["d30_fqa_loss_by_seed"].items() if v is not None)
         out.append(f"reading: {A['reading']} (Order D at the 30 % level, FreebaseQA loss in points: {d30}; HOLDS needs "
                    "<= 2 in seed 0 and in 2 of 3 seeds)")
-        out.append(f"joint reach (Order D, seed 0, FreebaseQA and MMLU 0-shot within 2 points): the "
-                   f"{100 * A['joint_reach']['level']:g} % level")
+        jl = float(A["joint_reach"]["level"])
+        out.append("joint reach (Order D, seed 0, FreebaseQA and MMLU 0-shot within 2 points): "
+                   + (f"the {100 * jl:g} % level" if jl > 0 else "none (the first level, 10 %, already exceeds 2 points)"))
         out.append("FreebaseQA loss (points), seed 0: " + ", ".join(
             f"{k} {by[k]['fqa']['loss_points']:+.2f}" for k in by if by[k].get("scored") and by[k]["seed"] == 0))
         out.append(f"DEV {A['split']['dev']['sha256'][:16]}, HELD {A['split']['held']['sha256'][:16]}; "
