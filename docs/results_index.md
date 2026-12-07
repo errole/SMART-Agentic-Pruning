@@ -1,6 +1,6 @@
 # CAP-Prune results index
 
-Generated 2026-12-07 00:54:42 from `C:\Users\elbas\cap-prune-runs`. Code: commit `1180e1887b18d2ad680dfc4a776d48e07d71e024` on `research/study2-confirm` (working tree clean: True). Environment: {'python': '3.12.10', 'platform': 'Windows-11-10.0.26300-SP0', 'torch': '2.11.0+cu128', 'cuda': '12.8', 'gpu': 'NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition', 'transformers': '5.23.0'}.
+Generated 2026-12-07 04:22:05 from `C:\Users\elbas\cap-prune-runs`. Code: commit `59eae07711b3941a0d9a52ec99a9853daa5accb2` on `research/nm-ladder` (working tree clean: True). Environment: {'python': '3.12.10', 'platform': 'Windows-11-10.0.26300-SP0', 'torch': '2.11.0+cu128', 'cuda': '12.8', 'gpu': 'NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition', 'transformers': '5.23.0'}.
 
 Code provenance: results produced before the first research commit came from uncommitted code; for runs with a `registration.json` the SHA-256 (16 hex) of the key source files at registration is listed with the files that have changed since. Headline numbers are copied from each experiment's own JSON outputs.
 
@@ -33,6 +33,7 @@ Code provenance: results produced before the first research commit came from unc
 | **unstructured-feasibility**: EXPLORATORY: does uniform one-shot unstructured Wanda keep every category within 2 points to a much higher compression than channel removal? (Qwen3-1.7B, Qwen3-8B) | exploratory (Qwen3-1.7B seen items; Qwen3-8B screening pool, sealed first; plan 805b7a5 committed before any model was scored) | `configs/unstructured_feasibility.yaml` 114a491dbca7<br>`configs/confirmatory_qwen3_8b.yaml` d8f6ec94b334<br>`docs/unstructured_feasibility_plan.md` 7dae47c38b3e | `C:\Users\elbas\cap-prune-runs\unstructured-feasibility\analysis\analysis.md`<br>`C:\Users\elbas\cap-prune-runs\confirmatory\qwen3-8b\registration.md` | not registered (pre-commit code) |
 | **study2**: Study 2: how much uniform one-shot unstructured Wanda survives per-category certification (3 points), by size (Qwen3-4B, 8B, 14B) and in a second family (Granite-3.3-8B-Instruct) | confirmatory (plan f11067e registered before any new model was scored; freeze list 3600b644 before any sealed item was read; arm A not run, H4 not evaluated) | `configs/study2.yaml` acd7d1446302<br>`configs/confirmatory_qwen3_4b.yaml` a81cd8338e7b<br>`configs/confirmatory_qwen3_8b.yaml` d8f6ec94b334<br>`configs/confirmatory_qwen3_14b.yaml` 83e055023477<br>`configs/confirmatory_granite_8b.yaml` 1ba940040380<br>`docs/study2_plan.md` 2a75d3cb0bcf | `C:\Users\elbas\cap-prune-runs\study2\confirm\analysis.md`<br>`C:\Users\elbas\cap-prune-runs\study2\confirm\analysis.json`<br>`C:\Users\elbas\cap-prune-runs\study2\freeze_list.json` | not registered (pre-commit code) |
 | **allocation-headroom**: EXPLORATORY: with the same number of weights zeroed as uniform 35 %, does a non-uniform Wanda allocation across layers and matrix types lose less in the worst MMLU category? (Qwen3-4B); Part D: mask-only MLP-channel reach on Qwen3-8B | exploratory (screening-pool items; plan f2f2eb6 committed before any search trial or Part D step) | `configs/allocation_headroom.yaml` 361f68301430<br>`configs/allocation_partd_qwen3_8b.yaml` 8b9fb60f645a<br>`docs/allocation_headroom_plan.md` 3515079ea15c<br>`docs/allocation_headroom_selection.json` 01b93c2d990b | `C:\Users\elbas\cap-prune-runs\allocation-headroom\analysis\analysis.md`<br>`C:\Users\elbas\cap-prune-runs\allocation-headroom\attainability\attainability.json`<br>`C:\Users\elbas\cap-prune-runs\allocation-headroom\partd\partd.json` | not registered (pre-commit code) |
+| **nm-ladder**: EXPLORATORY: how large a share of Qwen3-8B can be put under 2:4, the rest dense, before any MMLU category loses more than 2 points? Order S (the existing N:M mode's order) and Order D (deepest block first), seeds 0-2 | exploratory (feasibility evaluation set, screening pool; plan eec9220 committed before any ladder evaluation; no speed measured) | `configs/nm_ladder_qwen3_8b.yaml` 13ad3f4f5025<br>`docs/nm_ladder_plan.md` 111abbe564b0<br>`docs/nm_ladder_orders.json` c5f265c03518 | `C:\Users\elbas\cap-prune-runs\nm-ladder\analysis\analysis.md`<br>`C:\Users\elbas\cap-prune-runs\nm-ladder\analysis\analysis.json`<br>`C:\Users\elbas\cap-prune-runs\nm-ladder\orders\orders.json` | not registered (pre-commit code) |
 | **kl-probe-smoke-qwen**: GPU smoke test of the amendment-2 proposer (KL probe after a rank-1 rejection, counterfactual log) on Qwen3-1.7B | smoke test (NOT a result; rank-1 reject forced by the test hook) | `configs/kl_probe_smoke_qwen.yaml` 0fa7d12e5b0d | - | not registered (pre-commit code) |
 | **unstructured**: Unstructured-mode CAP-Prune matrix (started, never progressed past setup) | incomplete | `configs/base.yaml` ef931627011e | - | not registered (pre-commit code) |
 
@@ -237,6 +238,13 @@ Folder `allocation-headroom` (present); docs `docs/allocation_headroom_report.md
 * D (worst-category loss, uniform 35 % minus selected at 35 %, GATE, seeds 0-2) = +0.41 points, 95 % interval [-0.64, +1.72], per seed +0.41, +0.78, +0.34
 * Part D (Qwen3-8B, mask-only MLP channels, 3,328 per step): reach 18 steps = 8.99 % of all parameters (modest)
 
+### nm-ladder: EXPLORATORY: how large a share of Qwen3-8B can be put under 2:4, the rest dense, before any MMLU category loses more than 2 points? Order S (the existing N:M mode's order) and Order D (deepest block first), seeds 0-2
+Folder `nm-ladder` (present); docs `docs/nm_ladder_report.md`; runs: none.
+* EXPLORATORY (Qwen3-8B's feasibility evaluation set, from its screening pool; this experiment opened no sealed set; no speed measured)
+* Order D: reach seed 0 the 30 % level = 12.96 % of all parameters zeroed, seed 1 the 30 % level = 12.96 % of all parameters zeroed, seed 2 the 30 % level = 12.96 % of all parameters zeroed
+* Order S: reach seed 0 the 10 % level = 4.25 % of all parameters zeroed, seed 1 the 10 % level = 4.25 % of all parameters zeroed, seed 2 the 15 % level = 6.40 % of all parameters zeroed
+* better order D; reading GO (GO: reach at or above the 20 % level in 2 of 3 seeds; NO-GO: below the 10 % level); 4.47 GPU hours
+
 ### kl-probe-smoke-qwen: GPU smoke test of the amendment-2 proposer (KL probe after a rank-1 rejection, counterfactual log) on Qwen3-1.7B
 Folder `_smoke/kl-probe-qwen` (present); docs `docs/screen_confirm_protocol.md`; runs: gradient_top1__t00__s0 (science 293cb08bc808f2a1).
 * gradient_top1__t00__s0: stop proposal_cap, 6,500 questions charged (KL probe 4,000), probe picks [3]
@@ -288,6 +296,7 @@ Folder `unstructured` (present); docs `README.md`; runs: cap_prune__t20__s0 (sci
 * `C:\Users\elbas\cap-prune-runs\_tests\2026-11-29_42bad2d68db1`: 220 passed in 1206.96s (0:20:06) (commit `42bad2d68db1`)
 * `C:\Users\elbas\cap-prune-runs\_tests\2026-12-06_f3fe8415d61d`: 243 passed in 1260.32s (0:21:00) (commit `f3fe8415d61d`)
 * `C:\Users\elbas\cap-prune-runs\_tests\2026-12-07_5712ed8e4901`: 234 passed in 1402.69s (0:23:22) (commit `5712ed8e4901`)
+* `C:\Users\elbas\cap-prune-runs\_tests\2026-12-07_b3858bcb794e`: 257 passed in 1372.19s (0:22:52) (commit `b3858bcb794e`)
 
 ## Backups (verified copies of the runs root)
 
