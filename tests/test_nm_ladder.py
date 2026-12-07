@@ -130,6 +130,23 @@ def test_the_two_kept_weights_are_the_highest_scores_along_the_input_dimension()
         assert torch.equal(st.masks[f"L0.{k}"], keep.view(rows, cols)), k
 
 
+def test_the_cached_path_gives_the_original_paths_2_of_4_masks():
+    """This experiment prunes with cached block inputs; the existing N:M mode's runner uses the original path. Same
+    statistics, same layer calls: the same masks."""
+    from capprune import unstructured_feasibility as uf
+    from capprune.pruning.masks import DenseStore
+
+    m0 = _toy(3)
+    units0 = build_units(m0, "nm", ELIG)
+    sel = nl.select(nl.order_D([(u.name, u.layer, u.kind) for u in units0]), {u.name: u.numel for u in units0}, 0.6)
+    st_c, _ = _prune(copy.deepcopy(m0), sel)
+    m = copy.deepcopy(m0)
+    units = build_units(m, "nm", ELIG)
+    st_o = PruneState(units, "nm", nm=(2, 4))
+    wanda.sequential_wanda(m, st_o, DenseStore(units), _calib(), 0.5, CFG, batch_size=4, order=list(sel))
+    assert uf.mask_hash(st_c.masks) == uf.mask_hash(st_o.masks)
+
+
 def test_order_D_is_deepest_block_first_with_the_block_together():
     units = [(f"L{i}.{k}", i, k) for i in range(3) for k in nl.KINDS]
     o = nl.order_D(units)
@@ -230,3 +247,33 @@ def test_the_scheduler_follows_the_stop_rule_one_level_per_run_and_shares_the_10
     assert st["done"] == 12 and st["reach"] == 11
     assert "all-s0-L100" in ids  # the description item for seed 0
     assert nl.run_status(cfg, nl.ladder_specs(cfg, orders)["S-s0"])["done"] == 4
+
+
+def test_two_cards_may_run_two_levels_of_one_run_but_never_one_the_stop_rule_might_not_ask_for(tmp_path):
+    cfg = _fake_cfg(tmp_path)
+    cfg["nm_ladder"]["orders"], cfg["nm_ladder"]["seeds"], cfg["nm_ladder"]["describe"] = ["S"], [0], []
+    seq = [f"u{i}" for i in range(12)]
+    levels = [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 1.00]
+    orders = {"orders": {"S": {"0": {"order": seq, "order_sha256": nl.seq_sha(seq),
+                                     "levels": [{"level": x, "units": i + 1, "zeroed": 1} for i, x in enumerate(levels)]}}}}
+    od = tmp_path / "out"
+    (od / "orders").mkdir(parents=True)
+    (od / "orders" / "orders.json").write_text(json.dumps(orders))
+    src = nl._Source(cfg, "ladder", [0, 1])
+    a = src.next(0, {0: None, 1: None})
+    assert a["index"] == 1
+    b = src.next(1, {0: a, 1: None})
+    assert b["index"] == 2  # level 2 is asked for whether level 1 passes or fails
+    assert src.next(1, {0: a, 1: b}) is None  # level 3 only if level 1 passes
+
+    def write(sp, w):
+        ed = od / "evals" / sp["id"]
+        ed.mkdir(parents=True, exist_ok=True)
+        (ed / "result.json").write_text(json.dumps({"worst": w}))
+
+    write(b, 0.01)  # level 2 finishes first: nothing new until level 1 is known
+    assert src.next(1, {0: a, 1: None}) is None
+    write(a, 0.03)  # level 1 fails: the reach is 0, the rule asks for levels 1 and 2 only
+    assert src.next(0, {0: None, 1: None}) is None and src.complete([0, 1])
+    st = nl.run_status(cfg, nl.ladder_specs(cfg, orders)["S-s0"])
+    assert st == {"done": 2, "need": 2, "worst": [0.03, 0.01], "reach": 0}

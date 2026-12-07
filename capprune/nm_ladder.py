@@ -185,6 +185,15 @@ def levels_needed(worst: list[float], limit: float, past: int, n_levels: int) ->
     return n_levels
 
 
+def certain_bound(st: dict, past: int, n_levels: int) -> int:
+    """How many ladder levels are certainly asked for by the stop rule, whatever the results still running: with a
+    level already over the limit, the rule's fixed count; otherwise the finished leading levels plus ``past`` (if the
+    next level fails, the rule asks for ``past`` levels past the current reach; if it passes, for more)."""
+    if st["reach"] < st["done"]:
+        return st["need"]
+    return min(n_levels, st["done"] + past)
+
+
 def reading(reach_levels: list[float], go_level: float, nogo_below: float, seeds_needed: int) -> str:
     """GO: reach >= ``go_level`` in at least ``seeds_needed`` seeds; NO-GO: reach < ``nogo_below`` in at least
     ``seeds_needed`` seeds; MODEST otherwise. With three seeds and ``seeds_needed`` = 2 this is the median's reading."""
@@ -715,14 +724,16 @@ class _Source:
                     return {**sp, "_key": f"{card}:{sp['id']}"}
             return None
         flying_ids = {v["id"] for v in in_flight.values() if v}
-        for run, specs in self.specs.items():
-            if any(sp["id"] in flying_ids for sp in specs):
-                continue  # one level of a run at a time: the stop rule needs the earlier levels
+        cands = []
+        for ri, specs in enumerate(self.specs.values()):
             st = run_status(self.cfg, specs)
-            if st["done"] < st["need"]:
-                sp = specs[st["done"]]
-                if sp["id"] not in flying_ids:
-                    return {**sp, "_key": sp["id"]}
+            for j in range(st["done"], certain_bound(st, int(_N(self.cfg)["past_reach"]), len(specs))):
+                sp = specs[j]
+                if sp["id"] not in flying_ids and not self._done(sp["id"]):
+                    cands.append((j - st["done"], ri, sp))
+        if cands:  # each run's next level first (fixed run order), then the level after it
+            sp = min(cands, key=lambda t: (t[0], t[1]))[2]
+            return {**sp, "_key": sp["id"]}
         for sp in self.describe:
             if not self._done(sp["id"]) and sp["id"] not in flying_ids:
                 return {**sp, "_key": sp["id"]}
