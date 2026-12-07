@@ -120,9 +120,11 @@ class _Stop(Exception):
     pass
 
 
-def _nm_selection(state: PruneState, target: float, order: list[str] | None) -> set[str] | None:
+def _nm_selection(state: PruneState, target, order: list[str] | None) -> set[str] | None:
     if state.mode != "nm":
         return None
+    if isinstance(target, dict):
+        raise ValueError("nm mode takes one global target, not a ratio per unit")
     assert order is not None, "nm Wanda baseline needs a sensitivity order"
     n, m = state.nm
     per_unit = 1 - n / m
@@ -151,18 +153,20 @@ def _stat_hooks(units: list[Unit], mode: str, dev) -> tuple[dict[str, torch.Tens
     return sq, hooks
 
 
-def _raise_layer(state: PruneState, units: list[Unit], sq: dict, target: float, cfg: dict,
+def _raise_layer(state: PruneState, units: list[Unit], sq: dict, target, cfg: dict,
                  nm_selected: set[str] | None) -> None:
+    """``target``: one ratio for every unit (float), or a ratio per unit name (dict; unstructured and structured
+    modes; docs/allocation_headroom_plan.md). The selection within a unit is unchanged."""
     for u in units:
         if state.mode == "nm":
             if u.name in nm_selected:
                 raise_unit(state, u.name, 0.5, sq, cfg)
         else:
-            raise_unit(state, u.name, target, sq, cfg)
+            raise_unit(state, u.name, float(target[u.name]) if isinstance(target, dict) else target, sq, cfg)
 
 
 @torch.no_grad()
-def sequential_wanda(model, state: PruneState, dense: DenseStore, calib: torch.Tensor, target: float,
+def sequential_wanda(model, state: PruneState, dense: DenseStore, calib: torch.Tensor, target: float | dict,
                      cfg: dict, batch_size: int = 4, heartbeat=None, order: list[str] | None = None,
                      cache_inputs: bool = False, offload_masks: bool = False) -> PruneState:
     """Original Wanda: layer by layer, statistics gathered with earlier layers already pruned.
@@ -246,7 +250,7 @@ def capture_layer_inputs(model, calib: torch.Tensor, batch_size: int) -> list[tu
 
 
 @torch.no_grad()
-def _sequential_wanda_cached(model, state: PruneState, dense: DenseStore, calib: torch.Tensor, target: float,
+def _sequential_wanda_cached(model, state: PruneState, dense: DenseStore, calib: torch.Tensor, target,
                              cfg: dict, batch_size: int, heartbeat, order, offload_masks: bool) -> PruneState:
     layers = decoder_layers(model)
     dev = next(model.parameters()).device

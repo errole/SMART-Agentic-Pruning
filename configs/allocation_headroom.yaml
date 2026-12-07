@@ -1,0 +1,54 @@
+# Allocation headroom search (Stage 0): EXPLORATORY (docs/allocation_headroom_plan.md). Nothing here is certified.
+# With the same number of weights zeroed, can a non-uniform spread of unstructured Wanda across layers and matrix types
+# lose less per-category accuracy than Study 2's uniform spread? Qwen3-4B, pinned as in Study 2 (configs/study2.yaml),
+# items outside its sealed set only (its registered screening pool; no file in sealed/ is opened).
+#
+#   python -m capprune allocation split          --config configs/allocation_headroom.yaml                   # A1 (CPU)
+#   python -m capprune allocation run            --config configs/allocation_headroom.yaml --phase check --cards 0,1      # A2 + rule 8a
+#   python -m capprune allocation run            --config configs/allocation_headroom.yaml --phase reference --cards 0,1  # A3
+#   python -m capprune allocation attainability  --config configs/allocation_headroom.yaml                   # A4 (CPU)
+#   -- the plan (docs/allocation_headroom_plan.md) is committed and pushed here; every later phase refuses without it --
+#   python -m capprune allocation run            --config configs/allocation_headroom.yaml --phase fixed --cards 0,1      # B2
+#   python -m capprune allocation run            --config configs/allocation_headroom.yaml --phase search --cards 0,1     # B3
+#   python -m capprune allocation run            --config configs/allocation_headroom.yaml --phase rescore --cards 0,1    # B4
+#   python -m capprune allocation select         --config configs/allocation_headroom.yaml                   # B4 (CPU)
+#   -- the selection (docs/allocation_headroom_selection.json) is committed and pushed here --
+#   python -m capprune allocation run            --config configs/allocation_headroom.yaml --phase gate --cards 0,1       # C
+#   python -m capprune allocation analyze        --config configs/allocation_headroom.yaml                   # C (CPU)
+extends: study2.yaml             # Study 2's pruning rules (published floor count, every linear), 0-shot scoring, the
+                                 # model configs, calibration windows and freeze list (read only)
+
+allocation:
+  out_dir: ~/cap-prune-runs/allocation-headroom
+  plan_file: ../docs/allocation_headroom_plan.md
+  selection_file: ../docs/allocation_headroom_selection.json
+  model: qwen3-4b
+  registration_sha256: fdc4a931532179beec5b9e914b41f17ba6d07f869bebfa9472378759090b82a9   # docs/study2_plan.md section 1
+  freeze_list_sha256: 3600b6449b23ebdebc2ec56b0ea492e73d0f4dad02fc4209e859ffa692ce613d      # docs/study2_freeze.md
+  split: {seed: 2026120601}      # SEARCH / GATE halves, stratified by category, source and subject
+  seeds: [0, 1, 2]               # Study 2's calibration seeds (disjoint 128-window sets)
+  base_level: 0.35
+  transfer_level: 0.375          # C: the selected offsets applied unchanged at 37.5 %
+  reference_levels: [0.30, 0.325, 0.35, 0.375, 0.40]   # A3, SEARCH half
+  gate_uniform_levels: [0.30, 0.325, 0.35, 0.375]      # C, GATE half
+  bounds: [0.05, 0.65]           # each matrix's ratio, before the per-row floor
+  count_tolerance: 0.0001        # |zeroed - uniform 35 % zeroed| <= 0.01 % of prunable weights
+  order_seed: 2026               # identical batches: per category, question_order(seed 2026), 100 per batch,
+  batch: 100                     #   32,768-token budget (Study 2's scoring)
+  owl: {lamda: 0.08, hyper_m: 5} # OWL (luuyin/OWL): Lamda = the argparse default and the README's wanda_owl command;
+                                 #   M = 5, the README's unstructured wanda_owl command (argparse default 3; paper: 5 or 7)
+  search:
+    trials: 120
+    init_trials: 20              # batches 1-10: a Latin hypercube
+    seed: 2026120602
+    init_box: 0.10               # +-10 points per setting for the Latin hypercube
+    box: 0.15                    # +-15 points per setting for the evolution strategy
+    sigma0: 0.03
+    sigma_up: 1.5                # success: x 1.5; failure: x 1.5^(-1/4)
+    sigma_min: 0.005
+    sigma_max: 0.10
+  rescore_top: 5
+  budget_hours: 16               # Parts A-C, both cards: no new task is handed out once the recorded wall time reaches it
+  bootstrap: {resamples: 10000, seed: 2026120603}
+  verdict: {go_min: 0.01, nogo_upper: 0.01, max_go_needs: 0.03}
+  ridge: {folds: 5, seed: 2026120604, alphas: [0.001, 0.01, 0.1, 1, 10, 100, 1000]}
