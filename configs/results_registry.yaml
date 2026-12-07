@@ -249,6 +249,14 @@ experiments:
     docs: docs/study2_generation_report.md
     extractor: study2_generation
     label: exploratory, post hoc, descriptive (Study 2's frozen masks; plan 5e3c91a committed before any model was scored; DEV only; changes nothing in Study 2)
+  - id: study3
+    title: "Study 3: do Study 2's MMLU-certified levels hold for factual QA? FreebaseQA's sealed set at Study 2's frozen masks, the same 3-point CP ladder plus a 2-point harm test, all four models"
+    folder: study3
+    configs: [configs/study3.yaml, docs/study3_plan.md]
+    reports: [study3/analysis/analysis.md, study3/analysis/analysis.json, study3/registration.json, study3/provenance/provenance.json]
+    docs: docs/study3_report.md
+    extractor: study3
+    label: confirmatory (plan 4e94b8d registered and the set sealed before any sealed item was read; registration 2225ce0e; each model read the 3,967 sealed items once; changes nothing in Study 2)
   - id: kl-probe-smoke-qwen
     title: "GPU smoke test of the amendment-2 proposer (KL probe after a rank-1 rejection, counterfactual log) on Qwen3-1.7B"
     folder: _smoke/kl-probe-qwen
