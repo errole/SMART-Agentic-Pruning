@@ -42,6 +42,7 @@
   allocation-partd  EXPLORATORY Part D (Qwen3-8B, mask-only MLP channels): trajectory --card C | reference | score --card C
   nm-ladder         EXPLORATORY partial 2:4 ladder (Qwen3-8B): run --phase check|ladder --cards C | orders | analyze
   nm-generation     EXPLORATORY 2:4 generation check (Qwen3-8B, FreebaseQA): split | run --phase check|main --cards C | analyze
+  study2-generation EXPLORATORY post hoc: Study 2's certified levels on FreebaseQA: run --cards C | analyze
   results-index     one index of every experiment: configs, code hashes, commit, reports, headline numbers
   backup            zip the runs root with a per-file SHA-256 manifest and copy it to verified destinations
                     (the live run itself: `supervise` with a `kind: ranked_search` method)
@@ -607,6 +608,30 @@ def cmd_nm_generation(args) -> int:
     return 0
 
 
+def cmd_study2_generation(args) -> int:
+    import os
+
+    if args.phase != "worker":  # the driver and the CPU phases never touch a GPU (each worker is pinned to its card)
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+    from . import study2_generation as sg
+    from .utils.log import setup_logging
+
+    cfg = _cfg(args)
+    if args.phase == "worker":
+        if not args.model:
+            raise SystemExit("study2-generation worker needs --model")
+        return sg.worker(cfg, args.model)
+    setup_logging()
+    if args.phase == "run":
+        if not args.cards:
+            raise SystemExit("study2-generation run needs --cards")
+        p = sg.run(cfg, [int(c) for c in args.cards.split(",")], args.config)
+    else:
+        p = sg.analyze(cfg)
+    print(f"\nwritten: {p}")
+    return 0
+
+
 def cmd_paper_a(args) -> int:
     from .paper_a import build
 
@@ -780,6 +805,12 @@ def main(argv=None) -> int:
     p.add_argument("--phase", dest="run_phase", help="run/worker: check | main")
     p.add_argument("--cards", help="run: comma-separated card indices (PCI order), one worker per card")
     p.set_defaults(fn=cmd_nm_generation)
+    p = sub.add_parser("study2-generation", help="EXPLORATORY, post hoc: Study 2's certified levels on FreebaseQA "
+                                                 "(docs/study2_generation_plan.md)"); common(p)
+    p.add_argument("phase", choices=["run", "analyze", "worker"])
+    p.add_argument("--cards", help="run: comma-separated card indices (PCI order), one worker per card at a time")
+    p.add_argument("--model", help="worker: the Study 2 model key")
+    p.set_defaults(fn=cmd_study2_generation)
     p = sub.add_parser("paper-a", help="paper A figures and tables from run files (matplotlib)"); common(p)
     p.add_argument("--out", default="docs/paper/workshop")
     p.set_defaults(fn=cmd_paper_a)
