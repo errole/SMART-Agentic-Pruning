@@ -1,0 +1,41 @@
+# Partial 2:4 ladder on Qwen3-8B (EXPLORATORY, screening level; docs/nm_ladder_plan.md). Nothing here is certified and
+# no speed is measured. How large a share of the model can be put under 2:4 (the rest dense) before any MMLU category
+# loses more than 2 points? Qwen3-8B pinned as in Study 2; items: the unstructured feasibility experiment's Qwen3-8B
+# evaluation set (9,927 items of its screening pool, read only). No sealed/ folder is opened; nothing under study2/ or
+# confirmatory/ is written (the calibration windows and the freeze list are read only).
+#
+#   python -m capprune nm-ladder run     --config configs/nm_ladder_qwen3_8b.yaml --phase check --cards 0,1   # A2 (GPU)
+#   python -m capprune nm-ladder orders  --config configs/nm_ladder_qwen3_8b.yaml                         # A2-A5 (CPU)
+#   -- docs/nm_ladder_plan.md and docs/nm_ladder_orders.json are committed and pushed here; the ladder refuses without --
+#   python -m capprune nm-ladder run     --config configs/nm_ladder_qwen3_8b.yaml --phase ladder --cards 0,1  # B (GPU)
+#   python -m capprune nm-ladder analyze --config configs/nm_ladder_qwen3_8b.yaml                         # (CPU)
+extends: study2.yaml             # the model configs, calibration windows and freeze list (read only), 0-shot scoring
+
+pruning:
+  mode: nm                       # the existing N:M mode (pruning/wanda.py): whole linears to 2:4
+  eligible: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  nm: {n: 2, m: 4}
+
+nm_ladder:
+  out_dir: ~/cap-prune-runs/nm-ladder
+  plan_file: ../docs/nm_ladder_plan.md
+  orders_file: ../docs/nm_ladder_orders.json
+  model: qwen3-8b
+  freeze_list_sha256: 3600b6449b23ebdebc2ec56b0ea492e73d0f4dad02fc4209e859ffa692ce613d   # docs/study2_freeze.md (read only)
+  eval:                          # the unstructured feasibility experiment's Qwen3-8B set (read only)
+    dir: ~/cap-prune-runs/unstructured-feasibility/qwen3-8b
+    items_file_sha256: 50115837ebe28395c60dd4560514f1c12f953634ee1af092b422cc23ce333e74
+    batch: 100                   # identical batches: per category, question_order(seed 2026), 100 per batch,
+    order_seed: 2026             #   32,768-token budget, 0-shot (as that experiment and Part D)
+  seeds: [0, 1, 2]               # Study 2's calibration windows (disjoint 128 x 2,048-token sets)
+  orders: [S, D]                 # S: the existing N:M mode's sensitivity order; D: deepest block first
+  levels: [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 1.00]   # share of prunable weights under 2:4
+  sensitivity_percentile: 10     # Order S: the 10th percentile of each unit's Wanda scores (the N:M mode's default)
+  reach_limit: 0.02              # every category within 2.0 points (point estimate), at this and every lower level
+  past_reach: 2                  # each run stops two levels past its reach
+  describe: [{seed: 0, level: 1.0}]   # always scored, for description
+  alpha: 0.05                    # one-sided CP union bounds per category (description only)
+  check_mask: {order: D, seed: 0, level: 0.05}   # A2: this 2:4 mask is generated on both cards (not scored)
+  budget_hours: 10               # summed over both cards, wall time of each worker, load included
+  reading: {go_level: 0.20, nogo_below_level: 0.10, seeds_needed: 2}
+  references: {qwen3_8b_wanda_share_of_all: 0.2543, qwen3_8b_channels_share_of_all: 0.0899}
