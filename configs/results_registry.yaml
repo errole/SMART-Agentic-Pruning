@@ -225,6 +225,14 @@ experiments:
     docs: docs/allocation_headroom_report.md
     extractor: allocation
     label: exploratory (screening-pool items; plan f2f2eb6 committed before any search trial or Part D step)
+  - id: nm-ladder
+    title: "EXPLORATORY: how large a share of Qwen3-8B can be put under 2:4, the rest dense, before any MMLU category loses more than 2 points? Order S (the existing N:M mode's order) and Order D (deepest block first), seeds 0-2"
+    folder: nm-ladder
+    configs: [configs/nm_ladder_qwen3_8b.yaml, docs/nm_ladder_plan.md, docs/nm_ladder_orders.json]
+    reports: [nm-ladder/analysis/analysis.md, nm-ladder/analysis/analysis.json, nm-ladder/orders/orders.json]
+    docs: docs/nm_ladder_report.md
+    extractor: nm_ladder
+    label: exploratory (feasibility evaluation set, screening pool; plan eec9220 committed before any ladder evaluation; no speed measured)
   - id: kl-probe-smoke-qwen
     title: "GPU smoke test of the amendment-2 proposer (KL probe after a rank-1 rejection, counterfactual log) on Qwen3-1.7B"
     folder: _smoke/kl-probe-qwen
