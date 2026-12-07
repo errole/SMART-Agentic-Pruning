@@ -45,7 +45,9 @@
   study2-generation EXPLORATORY post hoc: Study 2's certified levels on FreebaseQA: run --cards C | analyze
   study3            CONFIRMATORY Study 3 (FreebaseQA at Study 2's levels): provenance | zcrit --n N | attainability |
                     dryrun | seal | confirm --model K | analyze
-  results-index     one index of every experiment: configs, code hashes, commit, reports, headline numbers
+  proposal-compare  EXPLORATORY: the proposal's two comparisons (CPU): partA (analysis of the 2 x 2 runs) |
+                    partB-build | partB-replay [--workers N] | partB-analyze
+  results-index    one index of every experiment: configs, code hashes, commit, reports, headline numbers
   backup            zip the runs root with a per-file SHA-256 manifest and copy it to verified destinations
                     (the live run itself: `supervise` with a `kind: ranked_search` method)
 """
@@ -666,6 +668,27 @@ def cmd_study3(args) -> int:
     return 0
 
 
+def cmd_proposal_compare(args) -> int:
+    import os
+
+    os.environ["CUDA_VISIBLE_DEVICES"] = ""  # every phase is CPU only; the Part A runs are made by supervise
+    from . import proposal_compare as pc
+    from .utils.log import setup_logging
+
+    setup_logging()
+    cfg = _cfg(args)
+    if args.phase == "partA":
+        p = pc.part_a(cfg)
+    elif args.phase == "partB-build":
+        p = pc.build_cache(cfg)
+    elif args.phase == "partB-replay":
+        p = pc.replay(cfg, args.workers)
+    else:
+        p = pc.analyze_b(cfg)
+    print(f"\nwritten: {p}")
+    return 0
+
+
 def cmd_paper_a(args) -> int:
     from .paper_a import build
 
@@ -853,6 +876,11 @@ def main(argv=None) -> int:
     p.add_argument("--extra-root", action="append", default=[], help="provenance: another folder to scan (repeatable)")
     p.add_argument("--dry", action="store_true", help="analyze: the dry run's records (DEV), not the confirmation's")
     p.set_defaults(fn=cmd_study3)
+    p = sub.add_parser("proposal-compare", help="EXPLORATORY: the proposal's two comparisons "
+                                                "(docs/proposal_compare_plan.md)"); common(p)
+    p.add_argument("phase", choices=["partA", "partB-build", "partB-replay", "partB-analyze"])
+    p.add_argument("--workers", type=int, help="partB-replay: worker processes (default: the config's)")
+    p.set_defaults(fn=cmd_proposal_compare)
     p = sub.add_parser("paper-a", help="paper A figures and tables from run files (matplotlib)"); common(p)
     p.add_argument("--out", default="docs/paper/workshop")
     p.set_defaults(fn=cmd_paper_a)
