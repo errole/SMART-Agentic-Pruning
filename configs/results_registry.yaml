@@ -233,6 +233,14 @@ experiments:
     docs: docs/nm_ladder_report.md
     extractor: nm_ladder
     label: exploratory (feasibility evaluation set, screening pool; plan eec9220 committed before any ladder evaluation; no speed measured)
+  - id: nm-generation
+    title: "EXPLORATORY: does partial 2:4 (Order D, the nm-ladder's better order) also hurt answers the model has to write? FreebaseQA DEV on Qwen3-8B, with Order S and uniform Wanda for comparison"
+    folder: nm-generation
+    configs: [configs/nm_generation_qwen3_8b.yaml, docs/nm_generation_plan.md, docs/nm_generation_split.json]
+    reports: [nm-generation/analysis/analysis.md, nm-generation/analysis/analysis.json, nm-generation/split/split.json]
+    docs: docs/nm_generation_report.md
+    extractor: nm_generation
+    label: exploratory (FreebaseQA DEV of the repository's eval split; split 312f389 and plan f67d505 committed before any pruned model was scored; HELD never scored)
   - id: kl-probe-smoke-qwen
     title: "GPU smoke test of the amendment-2 proposer (KL probe after a rank-1 rejection, counterfactual log) on Qwen3-1.7B"
     folder: _smoke/kl-probe-qwen
