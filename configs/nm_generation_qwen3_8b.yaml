@@ -1,0 +1,60 @@
+# 2:4 ladder follow-up: a generation check on Qwen3-8B (EXPLORATORY; docs/nm_generation_plan.md). Nothing here is
+# certified and no speed is measured. Order D kept MMLU within 2 points up to the 30 % level but raised C4 perplexity
+# by 26 %: does it also hurt answers the model has to write? FreebaseQA (the repository's prepared eval split, its
+# scorer unchanged) on a fixed DEV split; HELD is never scored here. No sealed/ folder is opened; nothing under
+# study2/, confirmatory/ or nm-ladder/ is written (their calibration windows, freeze list, orders and mask hashes are
+# read only).
+#
+#   python -m capprune nm-generation split   --config configs/nm_generation_qwen3_8b.yaml                      # (CPU)
+#   python -m capprune nm-generation run     --config configs/nm_generation_qwen3_8b.yaml --phase check --cards 0,1
+#   -- docs/nm_generation_plan.md and docs/nm_generation_split.json are committed and pushed here; main refuses without --
+#   python -m capprune nm-generation run     --config configs/nm_generation_qwen3_8b.yaml --phase main --cards 0,1
+#   python -m capprune nm-generation analyze --config configs/nm_generation_qwen3_8b.yaml                      # (CPU)
+extends: nm_ladder_qwen3_8b.yaml   # the model, calibration windows, freeze list, 2:4 mode and the 9,927 MMLU items
+
+nm_generation:
+  out_dir: ~/cap-prune-runs/nm-generation
+  runs_root: ~/cap-prune-runs      # searched for earlier FreebaseQA scores (sealed/ folders are never entered)
+  plan_file: ../docs/nm_generation_plan.md
+  split_file: ../docs/nm_generation_split.json
+  ladder_out_dir: ~/cap-prune-runs/nm-ladder                            # read only: mask hashes, MMLU 0-shot results
+  feasibility_dir: ~/cap-prune-runs/unstructured-feasibility/qwen3-8b   # read only: MMLU 0-shot for uniform Wanda
+  orders_file: ../docs/nm_ladder_orders.json
+  orders_file_sha256: c5f265c035185f195caf4667f42ebe18b5cbac57d56d7a5fd94c68226370a59c   # LF bytes (= the committed
+                                   # blob); the nm-ladder plan's dbd2feeb... is the same file with CRLF endings
+  fqa:
+    file: fqa_final.jsonl          # data/prepare.py: the FreebaseQA eval split, 3,996 items with an answer
+    file_sha256: e0c42fe1d63ea9ae40a776873423111dd7b9e627eb07765b101cafdd8ab8cced
+    fewshot_file: fqa_fewshot.jsonl   # the first 5 FreebaseQA train questions (exemplars only)
+    fewshot_sha256: c3c6e9b899fddb3d001b7bcbaa5c04eed30eecba40728625f204f4339925e3b6
+    split_seed: 20261207
+    dev_size: 2000
+    max_new_tokens: 24             # configs/base.yaml final_eval.fqa_max_new_tokens
+    initial_bs: 32                 # eval/freebaseqa.py's default; an out-of-memory halving stops the run
+  wikitext:
+    file: wikitext2_test.safetensors   # the runner's final perplexity set (WikiText-2 raw test)
+    sha256: 252938697260d7f7241f26a05b9822c1a2fd5e9ae0168a87e0d5345d4a111ee0
+    seq_len: 2048
+    initial_bs: 2                  # as the runner's final_ppl stage
+  mmlu5: {shots: 5}                # LogprobScorer with 5 exemplars per subject (mmlu_fewshot.jsonl), as Study 2's S3
+  models:
+    - {id: D-s0-L010, kind: nm, order: D, seed: 0, level: 0.10}
+    - {id: D-s0-L020, kind: nm, order: D, seed: 0, level: 0.20}
+    - {id: D-s0-L030, kind: nm, order: D, seed: 0, level: 0.30, mmlu5: true}
+    - {id: D-s0-L040, kind: nm, order: D, seed: 0, level: 0.40}
+    - {id: S-s0-L010, kind: nm, order: S, seed: 0, level: 0.10}
+    - {id: S-s0-L020, kind: nm, order: S, seed: 0, level: 0.20}
+    - {id: S-s0-L030, kind: nm, order: S, seed: 0, level: 0.30}
+    - {id: W-s0-L005, kind: wanda, seed: 0, level: 0.05}
+    - {id: W-s0-L010, kind: wanda, seed: 0, level: 0.10}
+    - {id: W-s0-L015, kind: wanda, seed: 0, level: 0.15}
+    - {id: W-s0-L020, kind: wanda, seed: 0, level: 0.20}
+    - {id: D-s1-L030, kind: nm, order: D, seed: 1, level: 0.30, mmlu5: true}
+    - {id: D-s2-L030, kind: nm, order: D, seed: 2, level: 0.30, mmlu5: true}
+  check_masks: {"0": W-s0-L005, "1": D-s0-L010}   # regenerated against their recorded hashes before the plan; not scored
+  cards:                           # fixed task lists; 5-shot work stays on card 0 with its dense 5-shot pass
+    "0": [dense5, D-s0-L030, D-s1-L030, D-s2-L030]
+    "1": [D-s0-L010, D-s0-L020, D-s0-L040, S-s0-L010, S-s0-L020, S-s0-L030, W-s0-L005, W-s0-L010, W-s0-L015, W-s0-L020]
+  reading: {limit: 0.02, level: 0.30, seeds: [0, 1, 2], seeds_needed: 2}
+  alpha: 0.05                      # one-sided CP union bounds (description only)
+  budget_hours: 4                  # summed over both cards, wall time of each worker, load included

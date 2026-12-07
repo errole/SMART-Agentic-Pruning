@@ -41,6 +41,7 @@
                     attainability | select | analyze
   allocation-partd  EXPLORATORY Part D (Qwen3-8B, mask-only MLP channels): trajectory --card C | reference | score --card C
   nm-ladder         EXPLORATORY partial 2:4 ladder (Qwen3-8B): run --phase check|ladder --cards C | orders | analyze
+  nm-generation     EXPLORATORY 2:4 generation check (Qwen3-8B, FreebaseQA): split | run --phase check|main --cards C | analyze
   results-index     one index of every experiment: configs, code hashes, commit, reports, headline numbers
   backup            zip the runs root with a per-file SHA-256 manifest and copy it to verified destinations
                     (the live run itself: `supervise` with a `kind: ranked_search` method)
@@ -584,6 +585,28 @@ def cmd_nm_ladder(args) -> int:
     return 0
 
 
+def cmd_nm_generation(args) -> int:
+    import os
+
+    if args.phase != "worker":  # the driver and the CPU phases never touch a GPU (each worker is pinned to its card)
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+    from . import nm_generation as ng
+    from .utils.log import setup_logging
+
+    cfg = _cfg(args)
+    if args.phase == "worker":
+        return ng.worker(cfg, args.run_phase)
+    setup_logging()
+    if args.phase == "run":
+        if not args.run_phase or not args.cards:
+            raise SystemExit("nm-generation run needs --phase and --cards")
+        p = ng.run(cfg, args.run_phase, [int(c) for c in args.cards.split(",")], args.config)
+    else:
+        p = {"split": lambda: ng.split(cfg), "analyze": lambda: ng.analyze(cfg)}[args.phase]()
+    print(f"\nwritten: {p}")
+    return 0
+
+
 def cmd_paper_a(args) -> int:
     from .paper_a import build
 
@@ -752,6 +775,11 @@ def main(argv=None) -> int:
     p.add_argument("--phase", dest="run_phase", help="run/worker: check | ladder")
     p.add_argument("--cards", help="run: comma-separated card indices (PCI order), one worker per card")
     p.set_defaults(fn=cmd_nm_ladder)
+    p = sub.add_parser("nm-generation", help="EXPLORATORY: 2:4 generation check on Qwen3-8B (docs/nm_generation_plan.md)"); common(p)
+    p.add_argument("phase", choices=["split", "run", "analyze", "worker"])
+    p.add_argument("--phase", dest="run_phase", help="run/worker: check | main")
+    p.add_argument("--cards", help="run: comma-separated card indices (PCI order), one worker per card")
+    p.set_defaults(fn=cmd_nm_generation)
     p = sub.add_parser("paper-a", help="paper A figures and tables from run files (matplotlib)"); common(p)
     p.add_argument("--out", default="docs/paper/workshop")
     p.set_defaults(fn=cmd_paper_a)
