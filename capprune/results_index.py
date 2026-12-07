@@ -407,7 +407,27 @@ def _nm_generation(root: Path, folder: str) -> list[str]:
     return out
 
 
-EXTRACTORS = {"allocation": _allocation, "study2": _study2, "nm_ladder": _nm_ladder, "nm_generation": _nm_generation, "confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
+def _study2_generation(root: Path, folder: str) -> list[str]:
+    A = _opt(root / folder / "analysis" / "analysis.json")
+    out = ["EXPLORATORY, post hoc, descriptive (Study 2's frozen masks; FreebaseQA DEV, 2,000 items; HELD never scored; "
+           "no sealed set opened; docs/study2_report.md unchanged)"]
+    if A:
+        out.append(f"kept (FreebaseQA loss at the certified level <= 2 points): {A['kept']} of {A['of']} runs")
+        keys = list(dict.fromkeys(r["model"] for r in A["runs"]))
+        for key in keys:
+            cells = [f"seed {r['seed']} {100 * r['certified']['level']:g} % {r['certified']['fqa']['loss_points']:+.2f}"
+                     for r in A["runs"] if r["model"] == key and (r.get("certified") or {}).get("fqa")]
+            d = A["models"].get(key) or {}
+            out.append(f"{key} (dense {100 * d.get('exact_match', 0):.2f} %), loss in points at the claim: " + ", ".join(cells))
+        ff = [r["first_failure"]["fqa"]["loss_points"] for r in A["runs"] if (r.get("first_failure") or {}).get("fqa")]
+        if ff:
+            out.append(f"at the first failing level: {min(ff):+.2f} to {max(ff):+.2f}; "
+                       f"{A['gpu_hours'].get('total_hours', 0):.2f} GPU hours")
+    return out
+
+
+EXTRACTORS = {"allocation": _allocation, "study2": _study2, "nm_ladder": _nm_ladder, "nm_generation": _nm_generation,
+              "study2_generation": _study2_generation, "confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
               "matched_signals": _matched_signals, "matched_signals_ordinary": _matched_signals_ordinary, "search_runs": _search_runs, "ranked_run": _ranked_run, "boundary": _boundary, "compare": _compare,
               "ranker": _ranker, "fixed_state": _fixed_state, "gap": _gap, "adaptive_replay": _adaptive_replay,
               "gate_design": _gate_design}
