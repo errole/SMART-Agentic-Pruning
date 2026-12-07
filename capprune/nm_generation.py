@@ -260,8 +260,10 @@ def prior_scoring(root: Path, dev: set[str], held: set[str]) -> list[dict]:
             run = Path(cur).parent / "run.json"
             model = None
             if run.exists():
-                m = re.search(r'"model":\s*\{[^{}]*?"(?:id|name)":\s*"([^"]+)"', run.read_text(encoding="utf-8", errors="replace"))
-                model = m.group(1) if m else None
+                try:
+                    model = (read_json(run).get("config", {}).get("model") or {}).get("name_or_path")
+                except (ValueError, AttributeError):
+                    model = None
             out.append({"path": p.relative_to(root).as_posix(), "n": len(q), "dev": len(q & dev), "held": len(q & held),
                         "exact_match": r.get("exact_match"), "model": model})
     return out
