@@ -426,8 +426,32 @@ def _study2_generation(root: Path, folder: str) -> list[str]:
     return out
 
 
+def _study3(root: Path, folder: str) -> list[str]:
+    A = _opt(root / folder / "analysis" / "analysis.json")
+    out = ["CONFIRMATORY (FreebaseQA's sealed set, read once per model at Study 2's frozen masks; no MMLU sealed set "
+           "opened; docs/study2_report.md unchanged)"]
+    if A:
+        lvl = lambda c: f"{float(c['name'][1:]):g} %" if c else "none"  # noqa: E731
+        order = ["qwen3-4b", "qwen3-8b", "qwen3-14b", "granite-3.3-8b"]
+        for k in sorted(A["models"], key=lambda x: (order.index(x) if x in order else len(order), x)):
+            M = A["models"][k]
+            out.append(f"{k} (dense {100 * M['dense']['accuracy']:.2f} %): " + ", ".join(
+                f"seed {s} FreebaseQA {lvl(r['fqa_claim'])} vs MMLU {lvl(r['mmlu_claim'])}, harm at the MMLU level "
+                f"{100 * r['harm']['estimate']:+.2f} (lower {100 * r['harm']['lower']:+.2f}, "
+                f"{'shown' if r['harm']['shown'] else 'not shown'})"
+                for s, r in sorted(M["runs"].items(), key=lambda t: int(t[0]))))
+        H = A["hypotheses"]
+        yn = lambda v: "supported" if v else ("not supported" if v is False else "undecided")  # noqa: E731
+        hours = sum(g["hours"] for g in A["gpu_hours"].values())
+        out.append(f"F1 {yn(H['F1']['supported'])} ({H['F1']['runs_below']} of {H['F1']['of']} runs below the MMLU claim); "
+                   f"F2 {yn(H['F2']['supported'])} (harm shown in {H['F2']['runs']} runs, {len(H['F2']['models'])} models); "
+                   f"with Holm {yn(A['holm']['F2_with_holm'])} ({A['holm']['runs']} runs); n {A['items']}; "
+                   f"{hours:.2f} GPU hours")
+    return out
+
+
 EXTRACTORS = {"allocation": _allocation, "study2": _study2, "nm_ladder": _nm_ladder, "nm_generation": _nm_generation,
-              "study2_generation": _study2_generation, "confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
+              "study2_generation": _study2_generation, "study3": _study3, "confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
               "matched_signals": _matched_signals, "matched_signals_ordinary": _matched_signals_ordinary, "search_runs": _search_runs, "ranked_run": _ranked_run, "boundary": _boundary, "compare": _compare,
               "ranker": _ranker, "fixed_state": _fixed_state, "gap": _gap, "adaptive_replay": _adaptive_replay,
               "gate_design": _gate_design}

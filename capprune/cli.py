@@ -43,6 +43,8 @@
   nm-ladder         EXPLORATORY partial 2:4 ladder (Qwen3-8B): run --phase check|ladder --cards C | orders | analyze
   nm-generation     EXPLORATORY 2:4 generation check (Qwen3-8B, FreebaseQA): split | run --phase check|main --cards C | analyze
   study2-generation EXPLORATORY post hoc: Study 2's certified levels on FreebaseQA: run --cards C | analyze
+  study3            CONFIRMATORY Study 3 (FreebaseQA at Study 2's levels): provenance | zcrit --n N | attainability |
+                    dryrun | seal | confirm --model K | analyze
   results-index     one index of every experiment: configs, code hashes, commit, reports, headline numbers
   backup            zip the runs root with a per-file SHA-256 manifest and copy it to verified destinations
                     (the live run itself: `supervise` with a `kind: ranked_search` method)
@@ -632,6 +634,38 @@ def cmd_study2_generation(args) -> int:
     return 0
 
 
+def cmd_study3(args) -> int:
+    import os
+
+    if args.phase not in ("dryrun", "confirm"):  # the CPU phases never touch a GPU
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+    from . import study3 as s3
+    from .utils.log import setup_logging
+
+    setup_logging()
+    cfg = _cfg(args)
+    if args.phase == "provenance":
+        p = s3.provenance(cfg, args.extra_root)
+    elif args.phase == "zcrit":
+        if not args.n:
+            raise SystemExit("study3 zcrit needs --n")
+        p = s3.zcrit(cfg, args.n)
+    elif args.phase == "attainability":
+        p = s3.attainability(cfg)
+    elif args.phase == "dryrun":
+        p = s3.dryrun(cfg)
+    elif args.phase == "seal":
+        p = s3.seal(cfg)
+    elif args.phase == "confirm":
+        if not args.model:
+            raise SystemExit("study3 confirm needs --model")
+        p = s3.confirm(cfg, args.model)
+    else:
+        p = s3.analyze(cfg, dry=args.dry)
+    print(f"\nwritten: {p}")
+    return 0
+
+
 def cmd_paper_a(args) -> int:
     from .paper_a import build
 
@@ -811,6 +845,14 @@ def main(argv=None) -> int:
     p.add_argument("--cards", help="run: comma-separated card indices (PCI order), one worker per card at a time")
     p.add_argument("--model", help="worker: the Study 2 model key")
     p.set_defaults(fn=cmd_study2_generation)
+    p = sub.add_parser("study3", help="CONFIRMATORY: Study 3, FreebaseQA at Study 2's certified levels "
+                                      "(docs/study3_plan.md)"); common(p)
+    p.add_argument("phase", choices=["provenance", "zcrit", "attainability", "dryrun", "seal", "confirm", "analyze"])
+    p.add_argument("--model", help="confirm: the Study 2 model key")
+    p.add_argument("--n", type=int, help="zcrit: the number of items")
+    p.add_argument("--extra-root", action="append", default=[], help="provenance: another folder to scan (repeatable)")
+    p.add_argument("--dry", action="store_true", help="analyze: the dry run's records (DEV), not the confirmation's")
+    p.set_defaults(fn=cmd_study3)
     p = sub.add_parser("paper-a", help="paper A figures and tables from run files (matplotlib)"); common(p)
     p.add_argument("--out", default="docs/paper/workshop")
     p.set_defaults(fn=cmd_paper_a)

@@ -1,0 +1,63 @@
+# Study 3: factual-QA confirmation of Study 2's certified levels (CONFIRMATORY, pre-registered; docs/study3_plan.md).
+# Study 2's records are never changed: nothing is written under study2/ or confirmatory/, no MMLU sealed/ folder is
+# opened. The sealed set is the repository's FreebaseQA dev file (fqa_dev.jsonl, 3,994 items), copied into
+# <out_dir>/sealed/ at registration and read once per model, by one invocation per model.
+#
+#   python -m capprune study3 provenance    --config configs/study3.yaml   # (CPU) rule 1
+#   python -m capprune study3 zcrit         --config configs/study3.yaml --n 3994   # (CPU) S1's critical value
+#   python -m capprune study3 attainability --config configs/study3.yaml   # (CPU) step A
+#   python -m capprune study3 dryrun        --config configs/study3.yaml   # (GPU, pinned card) step B
+#   python -m capprune study3 seal          --config configs/study3.yaml   # (CPU) step C, after the plan is pushed
+#   python -m capprune study3 confirm       --config configs/study3.yaml --model K   # (GPU, pinned card) step D
+#   python -m capprune study3 analyze       --config configs/study3.yaml   # (CPU) step E
+extends: study2.yaml             # the four models' configs, calibration windows, freeze list, levels and pruning rule
+
+study3:
+  out_dir: ~/cap-prune-runs/study3
+  runs_root: ~/cap-prune-runs
+  plan_file: ../docs/study3_plan.md
+  freeze_list_sha256: 3600b6449b23ebdebc2ec56b0ea492e73d0f4dad02fc4209e859ffa692ce613d
+  sealed:
+    source: fqa_dev.jsonl          # data/prepare.py: FreebaseQA "dev" (method development); identical in every data folder
+    sha256: 5c2e6676256db70e64dd90e8853adf98f24720727f2bd5645f07560534f84b50
+    file_n: 3994
+    file_id_sha256: f2483081ea6f6cd912f2dfa60c14f589393959922cf9b229f035fde32950cc7e
+    id_prefix: FreebaseQA-dev-
+    exclusion:                     # rule 1 failed on the whole file (9 questions shared with fqa_final.jsonl, 1 with an exemplar)
+      jaccard: 0.8                 # drop: equal to, or token Jaccard >= 0.8 with, an eval or exemplar question; repeats in the file
+      decision: "the user, 2026-12-07: option B"
+    excluded_sha256: cc022d92a168286362013a4a3e3f5c5bf9c872be858a70918b191cd3ab7c2858   # 27 items (provenance.json)
+    n: 3967                        # the retained items
+    id_sha256: 798e7ba363b728e28e356bcb383e350c1b3b19223d64d578b37bc17158080f6c   # the retained ids
+  fqa:
+    final_file: fqa_final.jsonl    # the FreebaseQA eval split (the DEV/HELD split of the earlier runs comes from it)
+    final_sha256: e0c42fe1d63ea9ae40a776873423111dd7b9e627eb07765b101cafdd8ab8cced
+    fewshot_file: fqa_fewshot.jsonl
+    fewshot_sha256: c3c6e9b899fddb3d001b7bcbaa5c04eed30eecba40728625f204f4339925e3b6
+    max_new_tokens: 24             # as the study2-generation run
+    batch: 32                      # eval/freebaseqa.py's default; any out-of-memory halving stops the invocation
+  rule:
+    alpha: 0.05                    # one-sided, Study 2's CP union bound (population_bounds; screen_confirm.iut_test)
+    tolerance: 0.03                # the ladder: pass iff the upper bound on the paired loss is <= 3 points
+    harm_limit: 0.02               # harm shown iff the lower bound on the paired loss is > 2 points
+  mmlu_claims:                     # Study 2's claims (docs/study2_report.md section 1; checked against each claim.json)
+    qwen3-4b:       {"0": s32.5, "1": s32.5, "2": s30.0}
+    qwen3-8b:       {"0": s32.5, "1": s32.5, "2": s30.0}
+    qwen3-14b:      {"0": s35.0, "1": s35.0, "2": s35.0}
+    granite-3.3-8b: {"0": s30.0, "1": s30.0, "2": s22.5}
+  hypotheses: {f2_runs: 6, f2_models: 3}
+  cards:                           # one model per card at a time; 4B and 8B first, then 14B and Granite
+    "0": [qwen3-4b, qwen3-14b]
+    "1": [qwen3-8b, granite-3.3-8b]
+  secondaries:
+    limit2: 0.02                   # the ladder at a 2-point limit (CP union)
+    half_draws: 50                 # claims on random halves of the sealed items (floor(n / 2), without replacement)
+    half_seed: 2026120801
+  attainability: {draws: 4000, seed: 2026120802, recorded: ~/cap-prune-runs/study2-generation}
+  dryrun:
+    model: qwen3-4b
+    split_file: ../docs/nm_generation_split.json
+    dev_sha256: 68bdc9031be7287e4e17fe718a7117614c6d635d6002d5b3a8448dbda1ddf962
+    recorded: ~/cap-prune-runs/study2-generation
+  provenance:
+    other_roots: [~/massact-runs, ~/sinkscale-runs]   # the machine's other run folders (other projects)
