@@ -373,7 +373,22 @@ def _study2(root: Path, folder: str) -> list[str]:
     return out
 
 
-EXTRACTORS = {"allocation": _allocation, "study2": _study2,"confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
+def _nm_ladder(root: Path, folder: str) -> list[str]:
+    A = _opt(root / folder / "analysis" / "analysis.json")
+    out = ["EXPLORATORY (Qwen3-8B's feasibility evaluation set, from its screening pool; this experiment opened no sealed set; "
+           "no speed measured)"]
+    if A:
+        for o in sorted(A["orders"]):
+            runs = sorted((r for r in A["runs"].values() if r["order"] == o), key=lambda r: r["seed"])
+            out.append(f"Order {o}: reach " + ", ".join(
+                f"seed {r['seed']} the {100 * r['reach_level']:g} % level = "
+                f"{100 * r['reach_achieved']['zeroed_share_of_all']:.2f} % of all parameters zeroed" for r in runs))
+        out.append(f"better order {', '.join(A['better_order'])}; reading {A['reading']} (GO: reach at or above the 20 % level "
+                   f"in 2 of 3 seeds; NO-GO: below the 10 % level); {A['gpu_hours']['total_hours']:.2f} GPU hours")
+    return out
+
+
+EXTRACTORS = {"allocation": _allocation, "study2": _study2, "nm_ladder": _nm_ladder, "confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
               "matched_signals": _matched_signals, "matched_signals_ordinary": _matched_signals_ordinary, "search_runs": _search_runs, "ranked_run": _ranked_run, "boundary": _boundary, "compare": _compare,
               "ranker": _ranker, "fixed_state": _fixed_state, "gap": _gap, "adaptive_replay": _adaptive_replay,
               "gate_design": _gate_design}
