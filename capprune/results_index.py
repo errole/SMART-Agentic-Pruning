@@ -388,7 +388,25 @@ def _nm_ladder(root: Path, folder: str) -> list[str]:
     return out
 
 
-EXTRACTORS = {"allocation": _allocation, "study2": _study2, "nm_ladder": _nm_ladder, "confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
+def _nm_generation(root: Path, folder: str) -> list[str]:
+    A = _opt(root / folder / "analysis" / "analysis.json")
+    out = ["EXPLORATORY (Qwen3-8B; FreebaseQA DEV, 2,000 items of the repository's eval split; HELD never scored; "
+           "no sealed set opened; no speed measured)"]
+    if A:
+        by = {r["id"]: r for r in A["models"]}
+        d30 = ", ".join(f"seed {s} {v:+.2f}" for s, v in A["d30_fqa_loss_by_seed"].items() if v is not None)
+        out.append(f"reading: {A['reading']} (Order D at the 30 % level, FreebaseQA loss in points: {d30}; HOLDS needs "
+                   "<= 2 in seed 0 and in 2 of 3 seeds)")
+        out.append(f"joint reach (Order D, seed 0, FreebaseQA and MMLU 0-shot within 2 points): the "
+                   f"{100 * A['joint_reach']['level']:g} % level")
+        out.append("FreebaseQA loss (points), seed 0: " + ", ".join(
+            f"{k} {by[k]['fqa']['loss_points']:+.2f}" for k in by if by[k].get("scored") and by[k]["seed"] == 0))
+        out.append(f"DEV {A['split']['dev']['sha256'][:16]}, HELD {A['split']['held']['sha256'][:16]}; "
+                   f"{A['gpu_hours'].get('total_hours', 0):.2f} GPU hours")
+    return out
+
+
+EXTRACTORS = {"allocation": _allocation, "study2": _study2, "nm_ladder": _nm_ladder, "nm_generation": _nm_generation, "confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
               "matched_signals": _matched_signals, "matched_signals_ordinary": _matched_signals_ordinary, "search_runs": _search_runs, "ranked_run": _ranked_run, "boundary": _boundary, "compare": _compare,
               "ranker": _ranker, "fixed_state": _fixed_state, "gap": _gap, "adaptive_replay": _adaptive_replay,
               "gate_design": _gate_design}
