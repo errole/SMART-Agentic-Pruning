@@ -241,6 +241,14 @@ experiments:
     docs: docs/nm_generation_report.md
     extractor: nm_generation
     label: exploratory (FreebaseQA DEV of the repository's eval split; split 312f389 and plan f67d505 committed before any pruned model was scored; HELD never scored)
+  - id: study2-generation
+    title: "EXPLORATORY, post hoc: do Study 2's certified models also keep their factual-QA accuracy? FreebaseQA DEV at each run's certified and first failing level, all four models"
+    folder: study2-generation
+    configs: [configs/study2_generation.yaml, docs/study2_generation_plan.md]
+    reports: [study2-generation/analysis/analysis.md, study2-generation/analysis/analysis.json]
+    docs: docs/study2_generation_report.md
+    extractor: study2_generation
+    label: exploratory, post hoc, descriptive (Study 2's frozen masks; plan 5e3c91a committed before any model was scored; DEV only; changes nothing in Study 2)
   - id: kl-probe-smoke-qwen
     title: "GPU smoke test of the amendment-2 proposer (KL probe after a rank-1 rejection, counterfactual log) on Qwen3-1.7B"
     folder: _smoke/kl-probe-qwen

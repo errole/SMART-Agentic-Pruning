@@ -1,6 +1,6 @@
 # CAP-Prune results index
 
-Generated 2026-12-07 07:43:01 from `C:\Users\elbas\cap-prune-runs`. Code: commit `4fd06db526c1de7b81b3bdfeecaaa15c4f7ca29d` on `research/nm-generation` (working tree clean: True). Environment: {'python': '3.12.10', 'platform': 'Windows-11-10.0.26300-SP0', 'torch': '2.11.0+cu128', 'cuda': '12.8', 'gpu': 'NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition', 'transformers': '5.23.0'}.
+Generated 2026-12-07 10:31:32 from `C:\Users\elbas\cap-prune-runs`. Code: commit `bb83afbe7cacb0a5b2428679adbdbfb527f3f229` on `research/study2-generation` (working tree clean: True). Environment: {'python': '3.12.10', 'platform': 'Windows-11-10.0.26300-SP0', 'torch': '2.11.0+cu128', 'cuda': '12.8', 'gpu': 'NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition', 'transformers': '5.23.0'}.
 
 Code provenance: results produced before the first research commit came from uncommitted code; for runs with a `registration.json` the SHA-256 (16 hex) of the key source files at registration is listed with the files that have changed since. Headline numbers are copied from each experiment's own JSON outputs.
 
@@ -35,6 +35,7 @@ Code provenance: results produced before the first research commit came from unc
 | **allocation-headroom**: EXPLORATORY: with the same number of weights zeroed as uniform 35 %, does a non-uniform Wanda allocation across layers and matrix types lose less in the worst MMLU category? (Qwen3-4B); Part D: mask-only MLP-channel reach on Qwen3-8B | exploratory (screening-pool items; plan f2f2eb6 committed before any search trial or Part D step) | `configs/allocation_headroom.yaml` 361f68301430<br>`configs/allocation_partd_qwen3_8b.yaml` 8b9fb60f645a<br>`docs/allocation_headroom_plan.md` 3515079ea15c<br>`docs/allocation_headroom_selection.json` 01b93c2d990b | `C:\Users\elbas\cap-prune-runs\allocation-headroom\analysis\analysis.md`<br>`C:\Users\elbas\cap-prune-runs\allocation-headroom\attainability\attainability.json`<br>`C:\Users\elbas\cap-prune-runs\allocation-headroom\partd\partd.json` | not registered (pre-commit code) |
 | **nm-ladder**: EXPLORATORY: how large a share of Qwen3-8B can be put under 2:4, the rest dense, before any MMLU category loses more than 2 points? Order S (the existing N:M mode's order) and Order D (deepest block first), seeds 0-2 | exploratory (feasibility evaluation set, screening pool; plan eec9220 committed before any ladder evaluation; no speed measured) | `configs/nm_ladder_qwen3_8b.yaml` 13ad3f4f5025<br>`docs/nm_ladder_plan.md` 111abbe564b0<br>`docs/nm_ladder_orders.json` c5f265c03518 | `C:\Users\elbas\cap-prune-runs\nm-ladder\analysis\analysis.md`<br>`C:\Users\elbas\cap-prune-runs\nm-ladder\analysis\analysis.json`<br>`C:\Users\elbas\cap-prune-runs\nm-ladder\orders\orders.json` | not registered (pre-commit code) |
 | **nm-generation**: EXPLORATORY: does partial 2:4 (Order D, the nm-ladder's better order) also hurt answers the model has to write? FreebaseQA DEV on Qwen3-8B, with Order S and uniform Wanda for comparison | exploratory (FreebaseQA DEV of the repository's eval split; split 312f389 and plan f67d505 committed before any pruned model was scored; HELD never scored) | `configs/nm_generation_qwen3_8b.yaml` b54b2e6e47c2<br>`docs/nm_generation_plan.md` 5c8d88716130<br>`docs/nm_generation_split.json` 43195b7fc316 | `C:\Users\elbas\cap-prune-runs\nm-generation\analysis\analysis.md`<br>`C:\Users\elbas\cap-prune-runs\nm-generation\analysis\analysis.json`<br>`C:\Users\elbas\cap-prune-runs\nm-generation\split\split.json` | not registered (pre-commit code) |
+| **study2-generation**: EXPLORATORY, post hoc: do Study 2's certified models also keep their factual-QA accuracy? FreebaseQA DEV at each run's certified and first failing level, all four models | exploratory, post hoc, descriptive (Study 2's frozen masks; plan 5e3c91a committed before any model was scored; DEV only; changes nothing in Study 2) | `configs/study2_generation.yaml` e384fbfd3dc6<br>`docs/study2_generation_plan.md` 63c0b9b9ec0d | `C:\Users\elbas\cap-prune-runs\study2-generation\analysis\analysis.md`<br>`C:\Users\elbas\cap-prune-runs\study2-generation\analysis\analysis.json` | not registered (pre-commit code) |
 | **kl-probe-smoke-qwen**: GPU smoke test of the amendment-2 proposer (KL probe after a rank-1 rejection, counterfactual log) on Qwen3-1.7B | smoke test (NOT a result; rank-1 reject forced by the test hook) | `configs/kl_probe_smoke_qwen.yaml` 0fa7d12e5b0d | - | not registered (pre-commit code) |
 | **unstructured**: Unstructured-mode CAP-Prune matrix (started, never progressed past setup) | incomplete | `configs/base.yaml` ef931627011e | - | not registered (pre-commit code) |
 
@@ -254,6 +255,16 @@ Folder `nm-generation` (present); docs `docs/nm_generation_report.md`; runs: non
 * FreebaseQA loss (points), seed 0: D-s0-L010 +7.40, D-s0-L020 +15.10, D-s0-L030 +16.35, D-s0-L040 +17.10, S-s0-L010 +1.85, S-s0-L020 +6.80, S-s0-L030 +9.25, W-s0-L005 +0.35, W-s0-L010 -0.20, W-s0-L015 -0.10, W-s0-L020 +0.50
 * DEV 68bdc9031be7287e, HELD cdeb97afeb1d6eac; 1.96 GPU hours
 
+### study2-generation: EXPLORATORY, post hoc: do Study 2's certified models also keep their factual-QA accuracy? FreebaseQA DEV at each run's certified and first failing level, all four models
+Folder `study2-generation` (present); docs `docs/study2_generation_report.md`; runs: none.
+* EXPLORATORY, post hoc, descriptive (Study 2's frozen masks; FreebaseQA DEV, 2,000 items; HELD never scored; no sealed set opened; docs/study2_report.md unchanged)
+* kept (FreebaseQA loss at the certified level <= 2 points): 0 of 12 runs
+* qwen3-4b (dense 35.00 %), loss in points at the claim: seed 0 32.5 % +5.20, seed 1 32.5 % +5.30, seed 2 30 % +4.70
+* qwen3-8b (dense 46.25 %), loss in points at the claim: seed 0 32.5 % +3.05, seed 1 32.5 % +2.95, seed 2 30 % +2.40
+* qwen3-14b (dense 56.60 %), loss in points at the claim: seed 0 35 % +4.55, seed 1 35 % +5.20, seed 2 35 % +4.45
+* granite-3.3-8b (dense 66.55 %), loss in points at the claim: seed 0 30 % +4.30, seed 1 30 % +4.25, seed 2 22.5 % +2.95
+* at the first failing level: +3.05 to +7.05; 2.48 GPU hours
+
 ### kl-probe-smoke-qwen: GPU smoke test of the amendment-2 proposer (KL probe after a rank-1 rejection, counterfactual log) on Qwen3-1.7B
 Folder `_smoke/kl-probe-qwen` (present); docs `docs/screen_confirm_protocol.md`; runs: gradient_top1__t00__s0 (science 293cb08bc808f2a1).
 * gradient_top1__t00__s0: stop proposal_cap, 6,500 questions charged (KL probe 4,000), probe picks [3]
@@ -305,6 +316,7 @@ Folder `unstructured` (present); docs `README.md`; runs: cap_prune__t20__s0 (sci
 * `C:\Users\elbas\cap-prune-runs\_tests\2026-11-29_42bad2d68db1`: 220 passed in 1206.96s (0:20:06) (commit `42bad2d68db1`)
 * `C:\Users\elbas\cap-prune-runs\_tests\2026-12-06_f3fe8415d61d`: 243 passed in 1260.32s (0:21:00) (commit `f3fe8415d61d`)
 * `C:\Users\elbas\cap-prune-runs\_tests\2026-12-07_5712ed8e4901`: 234 passed in 1402.69s (0:23:22) (commit `5712ed8e4901`)
+* `C:\Users\elbas\cap-prune-runs\_tests\2026-12-07_84e4439106b2`: 280 passed in 1153.11s (0:19:13) (commit `84e4439106b2`)
 * `C:\Users\elbas\cap-prune-runs\_tests\2026-12-07_b3858bcb794e`: 257 passed in 1372.19s (0:22:52) (commit `b3858bcb794e`)
 * `C:\Users\elbas\cap-prune-runs\_tests\2026-12-07_b8384d8c639e`: 269 passed in 1145.90s (0:19:05) (commit `b8384d8c639e`)
 
@@ -325,3 +337,4 @@ Folder `unstructured` (present); docs `README.md`; runs: cap_prune__t20__s0 (sci
 * 2026-12-06_171748: `cap-prune-runs_2026-12-06_171748_f3fe8415d61d.zip` (3390 MB, 42091 files, sha256 `f57887a6f8409ec3...`) -> `E:\cap-prune-backups\cap-prune-runs_2026-12-06_171748_f3fe8415d61d.zip` verified=True; `C:\Users\elbas\OneDrive\Documents\Education\NYU Tandon - GY\Efficient AI Computing Algorithm and Implementation\project\CAP-Prune-backups\cap-prune-runs_2026-12-06_171748_f3fe8415d61d.zip` verified=True
 * 2026-12-07_004711: `cap-prune-runs_2026-12-07_004711_5712ed8e4901.zip` (3452 MB, 44240 files, sha256 `c17036cddfd663df...`) -> `E:\cap-prune-backups\cap-prune-runs_2026-12-07_004711_5712ed8e4901.zip` verified=True; `C:\Users\elbas\OneDrive\Documents\Education\NYU Tandon - GY\Efficient AI Computing Algorithm and Implementation\project\CAP-Prune-backups\cap-prune-runs_2026-12-07_004711_5712ed8e4901.zip` verified=True
 * 2026-12-07_044205: `cap-prune-runs_2026-12-07_044205_b8384d8c639e.zip` (3501 MB, 48529 files, sha256 `07fbb47e76235945...`) -> `E:\cap-prune-backups\cap-prune-runs_2026-12-07_044205_b8384d8c639e.zip` verified=True; `C:\Users\elbas\OneDrive\Documents\Education\NYU Tandon - GY\Efficient AI Computing Algorithm and Implementation\project\CAP-Prune-backups\cap-prune-runs_2026-12-07_044205_b8384d8c639e.zip` verified=True
+* 2026-12-07_080252: `cap-prune-runs_2026-12-07_080252_84e4439106b2.zip` (3523 MB, 50697 files, sha256 `0b3203c7624ccc39...`) -> `E:\cap-prune-backups\cap-prune-runs_2026-12-07_080252_84e4439106b2.zip` verified=True; `C:\Users\elbas\OneDrive\Documents\Education\NYU Tandon - GY\Efficient AI Computing Algorithm and Implementation\project\CAP-Prune-backups\cap-prune-runs_2026-12-07_080252_84e4439106b2.zip` verified=True

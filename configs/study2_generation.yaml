@@ -1,0 +1,36 @@
+# Factual-QA check of Study 2's certified levels (EXPLORATORY, post hoc, descriptive; docs/study2_generation_plan.md).
+# It changes nothing in docs/study2_report.md and nothing here is certified. Study 2 certified MMLU accuracy only: do
+# the certified models also keep their FreebaseQA accuracy? The nm-generation run's DEV split and scorer; HELD and
+# fqa_dev.jsonl are never scored. No sealed/ folder is opened; nothing under study2/ or confirmatory/ is written (the
+# calibration windows, the freeze list and records, and each run's claim.json are read only).
+#
+#   python -m capprune study2-generation run     --config configs/study2_generation.yaml --cards 0,1   # (GPU)
+#   python -m capprune study2-generation analyze --config configs/study2_generation.yaml               # (CPU)
+extends: study2.yaml             # the four models' configs, calibration windows, freeze list and pruning rule
+
+study2_generation:
+  out_dir: ~/cap-prune-runs/study2-generation
+  plan_file: ../docs/study2_generation_plan.md
+  split_file: ../docs/nm_generation_split.json       # the nm-generation run's split (committed at 312f389), read only
+  dev_sha256: 68bdc9031be7287e4e17fe718a7117614c6d635d6002d5b3a8448dbda1ddf962
+  freeze_list_sha256: 3600b6449b23ebdebc2ec56b0ea492e73d0f4dad02fc4209e859ffa692ce613d
+  fqa:
+    file: fqa_final.jsonl          # the FreebaseQA eval split, identical in every model's data folder
+    file_sha256: e0c42fe1d63ea9ae40a776873423111dd7b9e627eb07765b101cafdd8ab8cced
+    fewshot_file: fqa_fewshot.jsonl
+    fewshot_sha256: c3c6e9b899fddb3d001b7bcbaa5c04eed30eecba40728625f204f4339925e3b6
+    dev_size: 2000
+    max_new_tokens: 24             # as the nm-generation run (configs/base.yaml final_eval.fqa_max_new_tokens)
+    initial_bs: 32                 # eval/freebaseqa.py's default; an out-of-memory halving stops the run
+  wikitext: {file: wikitext2_test.safetensors, initial_bs: 2}   # each model's own tokenization; 2,048-token windows
+  runs:                            # [certified, first failing] per seed: docs/study2_report.md section 1 (= claim.json)
+    qwen3-4b:       {"0": [s32.5, s35.0], "1": [s32.5, s35.0], "2": [s30.0, s32.5]}
+    qwen3-8b:       {"0": [s32.5, s35.0], "1": [s32.5, s35.0], "2": [s30.0, s32.5]}
+    qwen3-14b:      {"0": [s35.0, s40.0], "1": [s35.0, s40.0], "2": [s35.0, s40.0]}
+    granite-3.3-8b: {"0": [s30.0, s32.5], "1": [s30.0, s32.5], "2": [s22.5, s25.0]}
+  cards:                           # one model at a time per card, each model on one card
+    "0": [qwen3-14b, qwen3-4b]
+    "1": [qwen3-8b, granite-3.3-8b]
+  reading: {limit_points: 2.0}     # "kept": FreebaseQA loss at the certified level at most 2 points (point estimate)
+  alpha: 0.05                      # one-sided CP union bounds (description only)
+  budget_hours: 6                  # summed over both cards, wall time of each worker, load included
