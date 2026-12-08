@@ -100,7 +100,8 @@ def check(cfg: dict, method: str, prompt_db: Path, iteration: int, out_dir: Path
     dup = sorted({d["layer"] for d in decs if sum(x["layer"] == d["layer"] for x in decs) > 1})
     sanitized, notes = sanitize(parsed, _StubState(table, mode), rc, float(rc["run"]["target"]))
     res.update(
-        seconds=round(time.time() - t0, 2), usage=usage, repaired="first" in usage, raw_response=raw[:4000],
+        seconds=round(time.time() - t0, 2), served_model=meta.get("served_model"), usage=usage,
+        repaired="first" in usage, raw_response=raw[:4000],
         parsed={"reasoning": parsed["reasoning"][:600], "stop_pruning": parsed["stop_pruning"], "layer_decisions": decs},
         checks={"json_complete_first_try": "first" not in usage and isinstance(parsed.get("reasoning"), str)
                 and isinstance(parsed.get("stop_pruning"), bool) and isinstance(decs, list),

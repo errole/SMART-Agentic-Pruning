@@ -314,7 +314,8 @@ def _post(url: str, headers: dict, body: dict, timeout: float) -> dict:
 
 
 def call_endpoint(ep: dict, model: str, system: str, user: str, temperature: float, max_tokens: int,
-                  seed: int | None, timeout: float, use_response_format: bool = True) -> tuple[str, dict]:
+                  seed: int | None, timeout: float, use_response_format: bool = True) -> tuple[str, dict, str | None]:
+    """One request: (reply text, the server's usage record as returned, the model id the server reports)."""
     api = ep.get("api", "openai")
     key = os.environ.get(ep["api_key_env"], "") if ep.get("api_key_env") else ""
     if ep.get("api_key_env") and not key:
@@ -325,7 +326,7 @@ def call_endpoint(ep: dict, model: str, system: str, user: str, temperature: flo
                 "messages": [{"role": "user", "content": user}]}
         r = _post(url, {"x-api-key": key, "anthropic-version": "2023-06-01"}, body, timeout)
         text = "".join(b.get("text", "") for b in r.get("content", []) if b.get("type") == "text")
-        return text, r.get("usage", {})
+        return text, r.get("usage", {}), r.get("model")
     url = ep["base_url"].rstrip("/") + "/chat/completions"
     body: dict[str, Any] = {"model": model, "temperature": temperature, "max_tokens": max_tokens,
                             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
@@ -339,7 +340,7 @@ def call_endpoint(ep: dict, model: str, system: str, user: str, temperature: flo
         text = r["choices"][0]["message"]["content"] or ""
     except (KeyError, IndexError, TypeError) as e:
         raise _HTTPError(None, f"unexpected response shape: {str(r)[:300]}", retryable=True) from e
-    return text, r.get("usage", {})
+    return text, r.get("usage", {}), r.get("model")
 
 
 # ============================================================================ controllers
@@ -386,13 +387,13 @@ class LLMController:
                     self.hb.beat("controller", f"iter {iteration} {ep.get('name', ep.get('base_url'))} try {round_ + 1}")
                 t0 = time.time()
                 try:
-                    text, usage = self._call(ep, model, system, user, iteration)
+                    text, usage, served = self._call(ep, model, system, user, iteration)
                     try:
                         parsed = parse_response(text)
                     except ParseError as pe:
                         fix = (user + "\n\nYour previous reply could not be parsed (" + str(pe) +
                                "). Reply with ONLY the JSON object.")
-                        text, usage2 = self._call(ep, model, system, fix, iteration)
+                        text, usage2, served = self._call(ep, model, system, fix, iteration)
                         parsed = parse_response(text)
                         usage = {"first": usage, "repair": usage2}
                 except ParseError as pe:
@@ -405,8 +406,8 @@ class LLMController:
                     if not he.retryable:
                         dead.add(i_ep)
                     continue
-                meta = {"endpoint": ep.get("name", ep.get("base_url")), "model": model, "usage": usage,
-                        "latency_s": round(time.time() - t0, 3), "replayed": False, "prompt_sha": prompt_sha}
+                meta = {"endpoint": ep.get("name", ep.get("base_url")), "model": model, "served_model": served,
+                        "usage": usage, "latency_s": round(time.time() - t0, 3), "replayed": False, "prompt_sha": prompt_sha}
                 self.cache.put(key, {"parsed": parsed, "meta": meta, "prompt_sha": prompt_sha,
                                      "raw": text[:20000], "system": system, "user": user})
                 return parsed, meta

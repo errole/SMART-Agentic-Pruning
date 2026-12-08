@@ -1,0 +1,46 @@
+# Part A follow-up with the base paper's controller (docs/fourway_gemini_plan.md). EXPLORATORY.
+# Arms A (llm_ppl) and B (llm_cap) of Part A, re-run with the Gemini controller of live_gate.yaml; everything else
+# (target 20 %, 10 proposals, gate, audit, seeds 0-2) is inherited unchanged from proposal_compare.yaml.
+# The key is read from the environment variable named below; it is never written anywhere.
+extends: proposal_compare.yaml
+
+experiment:
+  runs_dir: ~/cap-prune-runs/proposal-compare/gemini   # new run folders only
+
+controller:                    # live_gate.yaml's model and endpoint (Part A's local Ollama endpoint is replaced);
+  model: gemini-3-flash-preview  # temperature, max_tokens, history_window, retries ... are base.yaml's, as in live_gate.yaml
+  endpoints:
+    - name: gemini
+      api: openai
+      base_url: https://generativelanguage.googleapis.com/v1beta/openai
+      api_key_env: GEMINI_API_KEY
+      send_seed: false         # this endpoint rejects the 'seed' field (as in the pilot)
+
+matrix:
+  methods: [llm_ppl, llm_cap]
+  targets: [0.20]
+  seeds: [0, 1, 2]
+
+fourway_matched:               # matched-sparsity comparison against arm E of Part A (as in fourway_matched.yaml)
+  out_dir: ~/cap-prune-runs/proposal-compare/gemini/matched
+  label: "EXPLORATORY (development model Qwen3-1.7B; its held-out data has been inspected before)"
+  source_arm: greedy_ppl
+  matched_arms: [llm_ppl, llm_cap]
+  seeds: [0, 1, 2]
+  secondary_brackets: true
+  bootstrap: {resamples: 2000, seed: 2026120903}
+  source_runs_dir: ~/cap-prune-runs/proposal-compare/partA   # arm E and dense (Part A)
+  arms_runs_dir: ~/cap-prune-runs/proposal-compare/gemini    # the Gemini arms
+  reuse_scores_from: ~/cap-prune-runs/proposal-compare/matched/scores  # identical E states already scored
+  check: {arm: llm_ppl, seed: 0, dense_items: 512}            # a Gemini final checkpoint vs its own audit
+  gpu_hours_budget: 1.0
+
+fourway_gemini:
+  out_dir: ~/cap-prune-runs/proposal-compare/gemini
+  part_a_runs_dir: ~/cap-prune-runs/proposal-compare/partA
+  label: "EXPLORATORY (development model Qwen3-1.7B; its held-out data has been inspected before)"
+  arms: {llm_ppl: "A-Gemini: Gemini + perplexity", llm_cap: "B-Gemini: Gemini + CAP gate"}
+  heuristic_gate_arm: greedy_cap   # arm C of Part A, for the gate criterion
+  prices_usd_per_million: {input: 0.50, output: 3.00}   # gemini-3-flash-preview, standard tier; thinking billed as output
+  cost_limit_usd: 10.0
+  gpu_hours_budget: 3.0
