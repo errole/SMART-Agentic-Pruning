@@ -257,6 +257,30 @@ experiments:
     docs: docs/study3_report.md
     extractor: study3
     label: confirmatory (plan 4e94b8d registered and the set sealed before any sealed item was read; registration 2225ce0e; each model read the 3,967 sealed items once; changes nothing in Study 2)
+  - id: proposal-compare-a
+    title: "EXPLORATORY: the proposal's 2 x 2, controller (local LLM, heuristic) x acceptance rule (perplexity rollback, CAP gate), Qwen3-1.7B at a 20 % target, seeds 0-2, plus round-robin arm D"
+    folder: proposal-compare/partA
+    configs: [configs/proposal_compare.yaml, docs/proposal_compare_plan.md]
+    reports: [proposal-compare/partA/analysis.md, proposal-compare/partA/analysis.json]
+    docs: docs/fourway_report.md
+    extractor: proposal_compare_a
+    label: exploratory, description only (development model with inspected held-out data; plan ab535b4 committed before any run)
+  - id: proposal-compare-b
+    title: "EXPLORATORY: four testing strategies (equal, observed loss, uncertainty, CAP-Prune) replayed at 1,000-3,000 questions per checkpoint on the stored outcomes of Study 2 and paper A (395 checkpoints)"
+    folder: proposal-compare/partB
+    configs: [configs/proposal_compare.yaml, docs/proposal_compare_plan.md]
+    reports: [proposal-compare/partB/analysis.md, proposal-compare/partB/analysis.json, proposal-compare/partB/cache/checkpoints.json]
+    docs: docs/budget_replay_report.md
+    extractor: proposal_compare_b
+    label: exploratory, description only (no model run; plan ab535b4 committed before the replay; every outcome file SHA-256 checked)
+  - id: proposal-compare-matched
+    title: "EXPLORATORY: Part A follow-up, arms A and B (local LLM) against arm E (heuristic + perplexity) at matched MLP sparsity, Qwen3-1.7B, seeds 0-2"
+    folder: proposal-compare/matched
+    configs: [configs/fourway_matched.yaml, docs/fourway_matched_plan.md]
+    reports: [proposal-compare/matched/analysis.md, proposal-compare/matched/analysis.json, proposal-compare/matched/selection.json]
+    docs: docs/fourway_report.md
+    extractor: proposal_compare_matched
+    label: exploratory, description only (development model with inspected held-out data; plan f85144d committed before any scoring)
   - id: kl-probe-smoke-qwen
     title: "GPU smoke test of the amendment-2 proposer (KL probe after a rank-1 rejection, counterfactual log) on Qwen3-1.7B"
     folder: _smoke/kl-probe-qwen
