@@ -1,0 +1,19 @@
+# Matched-sparsity follow-up to Part A of the proposal comparison (docs/fourway_matched_plan.md). EXPLORATORY.
+# Everything else (model, data, final_eval, the Part A runs directory) is inherited unchanged.
+extends: proposal_compare.yaml
+
+fourway_matched:
+  out_dir: ~/cap-prune-runs/proposal-compare/matched
+  label: "EXPLORATORY (development model Qwen3-1.7B; its held-out data has been inspected before)"
+  source_arm: greedy_ppl          # arm E, heuristic + perplexity rollback: its accepted checkpoints are the matches
+  matched_arms: [llm_ppl, llm_cap]  # arm A and arm B final checkpoints
+  seeds: [0, 1, 2]
+  secondary_brackets: true        # also E's nearest states at or below / at or above (description only)
+  check:
+    arm: llm_ppl                  # its final checkpoint is rescored on every held-out item against its stored audit
+    seed: 0
+    dense_items: 512              # dense's first chunk against its stored audit
+  bootstrap:
+    resamples: 2000
+    seed: 2026120902
+  gpu_hours_budget: 1.0

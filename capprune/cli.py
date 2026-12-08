@@ -47,6 +47,8 @@
                     dryrun | seal | confirm --model K | analyze
   proposal-compare  EXPLORATORY: the proposal's two comparisons (CPU): partA (analysis of the 2 x 2 runs) |
                     partB-build | partB-replay [--workers N] | partB-analyze
+  fourway-matched   EXPLORATORY Part A follow-up: arms A and B against arm E at matched sparsity:
+                    select | score (GPU, pinned) | analyze
   results-index    one index of every experiment: configs, code hashes, commit, reports, headline numbers
   backup            zip the runs root with a per-file SHA-256 manifest and copy it to verified destinations
                     (the live run itself: `supervise` with a `kind: ranked_search` method)
@@ -689,6 +691,22 @@ def cmd_proposal_compare(args) -> int:
     return 0
 
 
+def cmd_fourway_matched(args) -> int:
+    import os
+
+    from . import fourway_matched as fm
+    from .utils.log import setup_logging
+
+    if args.phase != "score":
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""  # select and analyze are CPU only
+    setup_logging()
+    cfg = _cfg(args)
+    p = {"select": fm.select, "score": fm.score, "analyze": fm.analyze}[args.phase](cfg)
+    print(f"
+written: {p}")
+    return 0
+
+
 def cmd_paper_a(args) -> int:
     from .paper_a import build
 
@@ -881,6 +899,10 @@ def main(argv=None) -> int:
     p.add_argument("phase", choices=["partA", "partB-build", "partB-replay", "partB-analyze"])
     p.add_argument("--workers", type=int, help="partB-replay: worker processes (default: the config's)")
     p.set_defaults(fn=cmd_proposal_compare)
+    p = sub.add_parser("fourway-matched", help="EXPLORATORY: Part A follow-up at matched sparsity "
+                                               "(docs/fourway_matched_plan.md)"); common(p)
+    p.add_argument("phase", choices=["select", "score", "analyze"])
+    p.set_defaults(fn=cmd_fourway_matched)
     p = sub.add_parser("paper-a", help="paper A figures and tables from run files (matplotlib)"); common(p)
     p.add_argument("--out", default="docs/paper/workshop")
     p.set_defaults(fn=cmd_paper_a)
