@@ -1,6 +1,6 @@
 # CAP-Prune results index
 
-Generated 2026-12-07 21:38:18 from `C:\Users\elbas\cap-prune-runs`. Code: commit `c065664db44e8d0e582985f9340733d7092c02be` on `research/proposal-compare` (working tree clean: True). Environment: {'python': '3.12.10', 'platform': 'Windows-11-10.0.26300-SP0', 'transformers': '5.23.0'}.
+Generated 2026-12-07 23:10:41 from `C:\Users\elbas\cap-prune-runs`. Code: commit `729cdf326072b6c11cf3a122b7c41ce13694a191` on `research/proposal-compare` (working tree clean: True). Environment: {'python': '3.12.10', 'platform': 'Windows-11-10.0.26300-SP0', 'transformers': '5.23.0'}.
 
 Code provenance: results produced before the first research commit came from uncommitted code; for runs with a `registration.json` the SHA-256 (16 hex) of the key source files at registration is listed with the files that have changed since. Headline numbers are copied from each experiment's own JSON outputs.
 
@@ -39,6 +39,7 @@ Code provenance: results produced before the first research commit came from unc
 | **study3**: Study 3: do Study 2's MMLU-certified levels hold for factual QA? FreebaseQA's sealed set at Study 2's frozen masks, the same 3-point CP ladder plus a 2-point harm test, all four models | confirmatory (plan 4e94b8d registered and the set sealed before any sealed item was read; registration 2225ce0e; each model read the 3,967 sealed items once; changes nothing in Study 2) | `configs/study3.yaml` 3b138b7d4040<br>`docs/study3_plan.md` b505785504ad | `C:\Users\elbas\cap-prune-runs\study3\analysis\analysis.md`<br>`C:\Users\elbas\cap-prune-runs\study3\analysis\analysis.json`<br>`C:\Users\elbas\cap-prune-runs\study3\registration.json`<br>`C:\Users\elbas\cap-prune-runs\study3\provenance\provenance.json` | none |
 | **proposal-compare-a**: EXPLORATORY: the proposal's 2 x 2, controller (local LLM, heuristic) x acceptance rule (perplexity rollback, CAP gate), Qwen3-1.7B at a 20 % target, seeds 0-2, plus round-robin arm D | exploratory, description only (development model with inspected held-out data; plan ab535b4 committed before any run) | `configs/proposal_compare.yaml` d2709f8875b4<br>`docs/proposal_compare_plan.md` 9cdec8dd276a | `C:\Users\elbas\cap-prune-runs\proposal-compare\partA\analysis.md`<br>`C:\Users\elbas\cap-prune-runs\proposal-compare\partA\analysis.json` | not registered (pre-commit code) |
 | **proposal-compare-b**: EXPLORATORY: four testing strategies (equal, observed loss, uncertainty, CAP-Prune) replayed at 1,000-3,000 questions per checkpoint on the stored outcomes of Study 2 and paper A (395 checkpoints) | exploratory, description only (no model run; plan ab535b4 committed before the replay; every outcome file SHA-256 checked) | `configs/proposal_compare.yaml` d2709f8875b4<br>`docs/proposal_compare_plan.md` 9cdec8dd276a | `C:\Users\elbas\cap-prune-runs\proposal-compare\partB\analysis.md`<br>`C:\Users\elbas\cap-prune-runs\proposal-compare\partB\analysis.json`<br>`C:\Users\elbas\cap-prune-runs\proposal-compare\partB\cache\checkpoints.json` | not registered (pre-commit code) |
+| **proposal-compare-matched**: EXPLORATORY: Part A follow-up, arms A and B (local LLM) against arm E (heuristic + perplexity) at matched MLP sparsity, Qwen3-1.7B, seeds 0-2 | exploratory, description only (development model with inspected held-out data; plan f85144d committed before any scoring) | `configs/fourway_matched.yaml` 31583f6b9089<br>`docs/fourway_matched_plan.md` 3daa1b5d9d79 | `C:\Users\elbas\cap-prune-runs\proposal-compare\matched\analysis.md`<br>`C:\Users\elbas\cap-prune-runs\proposal-compare\matched\analysis.json`<br>`C:\Users\elbas\cap-prune-runs\proposal-compare\matched\selection.json` | not registered (pre-commit code) |
 | **kl-probe-smoke-qwen**: GPU smoke test of the amendment-2 proposer (KL probe after a rank-1 rejection, counterfactual log) on Qwen3-1.7B | smoke test (NOT a result; rank-1 reject forced by the test hook) | `configs/kl_probe_smoke_qwen.yaml` 0fa7d12e5b0d | - | not registered (pre-commit code) |
 | **unstructured**: Unstructured-mode CAP-Prune matrix (started, never progressed past setup) | incomplete | `configs/base.yaml` ef931627011e | - | not registered (pre-commit code) |
 
@@ -300,6 +301,13 @@ Folder `proposal-compare/partB` (present); docs `docs/budget_replay_report.md`; 
 * loss_ranked at 3,000: 865 questions, accepted 50.9 %, undecided 6.2 %, false accepts 3.6 % of HARMFUL, false rejects 1.2 % of SAFE
 * neyman at 3,000: 1001 questions, accepted 44.7 %, undecided 10.0 %, false accepts 1.4 % of HARMFUL, false rejects 3.2 % of SAFE
 
+### proposal-compare-matched: EXPLORATORY: Part A follow-up, arms A and B (local LLM) against arm E (heuristic + perplexity) at matched MLP sparsity, Qwen3-1.7B, seeds 0-2
+Folder `proposal-compare/matched` (present); docs `docs/fourway_report.md`; runs: none.
+* EXPLORATORY (Qwen3-1.7B, the development model, held-out data inspected before; description only)
+* reproduction check: dense 512/512, llm_ppl__t20__s0 8428/8428 held-out items agree with the stored audits
+* llm_cap - greedy_ppl at the nearest E state, largest loss +1.30 points [t95 -2.57, +5.17]: seed 0 0.86 % vs 1.12 % +0.51; seed 1 1.56 % vs 1.12 % +3.09; seed 2 1.23 % vs 1.12 % +0.29
+* llm_ppl - greedy_ppl at the nearest E state, largest loss +1.47 points [t95 -5.26, +8.20]: seed 0 2.94 % vs 2.42 % +1.17; seed 1 3.61 % vs 4.09 % +4.32; seed 2 3.20 % vs 2.42 % -1.08
+
 ### kl-probe-smoke-qwen: GPU smoke test of the amendment-2 proposer (KL probe after a rank-1 rejection, counterfactual log) on Qwen3-1.7B
 Folder `_smoke/kl-probe-qwen` (present); docs `docs/screen_confirm_protocol.md`; runs: gradient_top1__t00__s0 (science 293cb08bc808f2a1).
 * gradient_top1__t00__s0: stop proposal_cap, 6,500 questions charged (KL probe 4,000), probe picks [3]
@@ -355,6 +363,7 @@ Folder `unstructured` (present); docs `README.md`; runs: cap_prune__t20__s0 (sci
 * `C:\Users\elbas\cap-prune-runs\_tests\2026-12-07_875451182221`: 285 passed in 1356.60s (0:22:36) (commit `875451182221`)
 * `C:\Users\elbas\cap-prune-runs\_tests\2026-12-07_b3858bcb794e`: 257 passed in 1372.19s (0:22:52) (commit `b3858bcb794e`)
 * `C:\Users\elbas\cap-prune-runs\_tests\2026-12-07_b8384d8c639e`: 269 passed in 1145.90s (0:19:05) (commit `b8384d8c639e`)
+* `C:\Users\elbas\cap-prune-runs\_tests\2026-12-07_bd13e5468282`: 309 passed in 1334.78s (0:22:14) (commit `bd13e5468282`)
 * `C:\Users\elbas\cap-prune-runs\_tests\2026-12-07_e3dad147e9a0`: 299 passed in 1305.88s (0:21:45) (commit `e3dad147e9a0`)
 
 ## Backups (verified copies of the runs root)
@@ -377,3 +386,4 @@ Folder `unstructured` (present); docs `README.md`; runs: cap_prune__t20__s0 (sci
 * 2026-12-07_080252: `cap-prune-runs_2026-12-07_080252_84e4439106b2.zip` (3523 MB, 50697 files, sha256 `0b3203c7624ccc39...`) -> `E:\cap-prune-backups\cap-prune-runs_2026-12-07_080252_84e4439106b2.zip` verified=True; `C:\Users\elbas\OneDrive\Documents\Education\NYU Tandon - GY\Efficient AI Computing Algorithm and Implementation\project\CAP-Prune-backups\cap-prune-runs_2026-12-07_080252_84e4439106b2.zip` verified=True
 * 2026-12-07_105451: `cap-prune-runs_2026-12-07_105451_875451182221.zip` (3545 MB, 52891 files, sha256 `fd4ef6ec758351e5...`) -> `E:\cap-prune-backups\cap-prune-runs_2026-12-07_105451_875451182221.zip` verified=True; `C:\Users\elbas\OneDrive\Documents\Education\NYU Tandon - GY\Efficient AI Computing Algorithm and Implementation\project\CAP-Prune-backups\cap-prune-runs_2026-12-07_105451_875451182221.zip` verified=True
 * 2026-12-07_180904: `cap-prune-runs_2026-12-07_180904_e3dad147e9a0.zip` (3577 MB, 55390 files, sha256 `a165fd2be8d0c90b...`) -> `E:\cap-prune-backups\cap-prune-runs_2026-12-07_180904_e3dad147e9a0.zip` verified=True; `C:\Users\elbas\OneDrive\Documents\Education\NYU Tandon - GY\Efficient AI Computing Algorithm and Implementation\project\CAP-Prune-backups\cap-prune-runs_2026-12-07_180904_e3dad147e9a0.zip` verified=True
+* 2026-12-07_220119: `cap-prune-runs_2026-12-07_220119_bd13e5468282.zip` (3702 MB, 58782 files, sha256 `4d4952bf3ce94d4c...`) -> `E:\cap-prune-backups\cap-prune-runs_2026-12-07_220119_bd13e5468282.zip` verified=True; `C:\Users\elbas\OneDrive\Documents\Education\NYU Tandon - GY\Efficient AI Computing Algorithm and Implementation\project\CAP-Prune-backups\cap-prune-runs_2026-12-07_220119_bd13e5468282.zip` verified=True
