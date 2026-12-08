@@ -8,6 +8,8 @@
   test) are therefore not an untouched test.
 * **One model, three seeds.** Every interval over seeds has 2 degrees of freedom.
 * **Addendum (2026-12-07):** a follow-up at matched sparsity is at the end of this report. It changes no number above.
+* **Addendum (2026-12-08):** a follow-up with the base paper's controller (Gemini) follows it. It changes no number
+  above.
 
 **Question.** The proposal promised to "separately measure the contributions of adaptive testing and LLM-guided
 pruning", under matched testing and controller/search budgets. With the same pruning mode, the same 10 proposals per
@@ -417,3 +419,133 @@ Held-out loss per category of the E checkpoints (points):
 prune did not lose less than the heuristic's. On average it lost 1.3–1.5 points more in its worst category, with
 intervals that include no difference, and in seed 1 both LLM arms lost clearly more. These runs give no sign that
 the LLM chose better: the smaller losses of its arms in §3 are accounted for by pruning less.
+
+## Addendum (2026-12-08): the base paper's controller (Gemini)
+
+**Status: EXPLORATORY.** This section was added after everything above and changes none of its numbers.
+* **Plan:** [`fourway_gemini_plan.md`](fourway_gemini_plan.md). It was committed and pushed at `414b169`, with the code
+  at `8811c06`, before any run. The two advantage criteria were fixed there.
+* **Runs and analysis** used `414b169` on a clean tree. Nothing in the plan changed.
+* **Qwen3-1.7B is the development model, with held-out data inspected before,** as above.
+* **Branch:** PR #21 had been merged, so this is on `research/fourway-gemini`, from `origin/main`.
+
+**Question.** With the base paper's controller instead of the local 7B model, do the LLM arms prune more, or lose
+less at the same sparsity, than the heuristic?
+
+**How.** Sources are in `~/cap-prune-runs/proposal-compare/gemini/` (⟨gemini⟩): the run folders, `cost.json`,
+`analysis.json`, `matched/` and `controller-check/`.
+* **Controller:** `gemini-3-flash-preview` with `live_gate.yaml`'s settings: temperature 0.5, max tokens 8,192,
+  history window 1, and no seed sent, because the endpoint rejects it.
+  * Every other setting is Part A's: target 20 %, 10 proposals, the same gate and budgets, the same audit and seeds.
+  * Dense is Part A's audit.
+* **controller-check:** answered by **`gemini-3-flash-preview`** (the id the server reported).
+  * It used 1,986 input, 478 output and 6,444 thinking tokens.
+  * The projected cost of all 60 planned calls was $1.31, under the $10 limit.
+* **Matched sparsity,** as in the previous addendum: each Gemini final checkpoint against arm E's accepted checkpoint
+  nearest in MLP sparsity.
+  * Three E checkpoints with identical masks were reused from that addendum; nine were scored.
+  * Reproduction check: A-Gemini seed 0's final checkpoint rescored to its stored audit on all 8,428 items, and dense
+    on 512 of 512.
+
+**Per run** (as in §2; "largest loss" is the largest held-out category loss against dense, in points):
+
+| arm | seed | MLP sparsity | largest loss (category) | MMLU loss | FreebaseQA (dense 0.209) | WikiText-2 (dense 16.72) | GPU s | wall s | MMLU questions | accept / reject | stop reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| A-Gemini (perplexity) | 0 | 19.87 % | +26.10 (Social Sciences) | +22.22 | 0.1131 | 21.70 | 326 | 430 | 0 | 6 / 1 | `target_reached` (7 proposals) |
+| A-Gemini (perplexity) | 1 | 18.86 % | +27.67 (Social Sciences) | +23.29 | 0.1116 | 21.69 | 326 | 457 | 0 | 7 / 1 | **`agent_stop`** (9th proposal) |
+| A-Gemini (perplexity) | 2 | 20.09 % | +27.45 (Social Sciences) | +22.47 | 0.1166 | 20.49 | 310 | 388 | 0 | 5 / 0 | `target_reached` (5 proposals) |
+| B-Gemini (CAP gate) | 0 | 8.71 % | +3.86 (STEM) | +1.65 | 0.1507 | 19.66 | 554 | 932 | 27,066 | 5 / 5 | `max_iterations` |
+| B-Gemini (CAP gate) | 1 | 3.61 % | +5.71 (STEM) | +2.12 | 0.1957 | 16.82 | 536 | 725 | 27,266 | 6 / 4 | `max_iterations` |
+| B-Gemini (CAP gate) | 2 | 4.50 % | +4.39 (STEM) | +1.96 | 0.1899 | 16.88 | 537 | 777 | 30,327 | 6 / 4 | `max_iterations` |
+
+Means over seeds, next to Part A's arms (§2):
+
+| arm | MLP sparsity % | largest loss |
+|---|---|---|
+| A-Gemini | 19.61 | 27.07 |
+| A, local LLM + perplexity | 3.25 | 5.11 |
+| E, heuristic + perplexity | 20.21 | 34.84 |
+| B-Gemini | 5.61 | 4.65 |
+| B, local LLM + CAP gate | 1.22 | 2.14 |
+| C, heuristic + CAP gate | 3.84 | 5.18 |
+
+* **Gemini took large steps,** unlike the local model.
+  * Under the perplexity rule: 9–26 units per proposal, adding 1.3–6.9 % of the eligible weights per accepted step.
+    It reached the target in 5 or 7 proposals in seeds 0 and 2.
+  * Under the gate: 3–19 units per proposal, adding 0.1–3.2 % per accepted step. It used all 10 proposals.
+* **The early stop in seed 1 of A-Gemini.** Its 9th proposal named a final step and also set `stop_pruning: true`
+  ("As the target is reached with this step, I am setting stop_pruning to true"). The loop stops on that flag without
+  applying the step, as it did in Part A, so the run ended at 18.86 % instead of about 20 %.
+* **The perplexity rule** rolled back one step in seeds 0 and 1 (+15.4 % perplexity each).
+* **The gate's held-out loss was above 3 points in all three B-Gemini runs** (3.86, 5.71 and 4.39, STEM), as it was
+  for C. This is the pool-to-held-out gap of §10.
+* **FreebaseQA:** B-Gemini seed 0 lost 5.8 points (0.151 against 0.209). The gate covers MMLU only.
+* **Controller:**
+  * all 51 proposals were valid, with no unknown units, clamped increments or heuristic fallbacks;
+  * every call was answered by `gemini-3-flash-preview`, and no HTTP error occurred;
+  * in B-Gemini, thinking sometimes used up the 8,192-token allowance and cut the JSON short. Seed 0 needed three
+    one-time repairs, and two replies (one in seed 0, one in seed 2) failed even after repair and were asked again.
+* **Cost:** $0.79 as recorded for 55 requests (input 108,423 tokens, visible output 28,088, thinking 217,135).
+  * The 4 requests of the two failed replies are not in the journals and add at most about $0.10.
+  * So the total is under $0.90, against a projection of $1.31 and a limit of $10.
+* **GPU:** 1.47 h on card 0, of the 3-hour budget: 1.03 h of runs and 0.44 h of matched scoring. No local controller
+  card was needed.
+
+**Matched sparsity: Gemini arm minus arm E's nearest checkpoint** (largest loss, points):
+
+| comparison | seed | Gemini: MLP sparsity | Gemini: largest loss | E checkpoint | E: MLP sparsity | E: largest loss | difference [item bootstrap 95 %] |
+|---|---|---|---|---|---|---|---|
+| B-Gemini − E | 0 | 8.71 % | +3.86 (STEM) | it 5 | 8.74 % | +12.79 (STEM) | −8.93 [−11.21, −6.77] |
+| B-Gemini − E | 1 | 3.61 % | +5.71 (STEM) | it 3 | 4.09 % | +1.90 (STEM) | +3.81 [+1.98, +5.39] |
+| B-Gemini − E | 2 | 4.50 % | +4.39 (STEM) | it 3 | 4.09 % | +6.71 (STEM) | −2.33 [−4.45, −0.69] |
+| B-Gemini − E | **mean [t 95 %]** | | | | B-Gemini less sparse by 0.04 points | | **−2.48** [−18.31, +13.34] |
+| A-Gemini − E | 0 | 19.87 % | +26.10 (Social Sciences) | it 9 (E's final) | 20.09 % | +34.49 (Social Sciences) | −8.39 [−10.18, −4.54] |
+| A-Gemini − E | 1 | 18.86 % | +27.67 (Social Sciences) | it 8 | 17.67 % | +28.42 (Social Sciences) | −0.76 [−4.13, +0.46] |
+| A-Gemini − E | 2 | 20.09 % | +27.45 (Social Sciences) | it 9 (E's final) | 20.28 % | +34.75 (Other) | −7.30 [−10.90, −5.38] |
+| A-Gemini − E | **mean [t 95 %]** | | | | A-Gemini sparser by 0.26 points | | **−5.48** [−15.74, +4.77] |
+
+<details><summary>Secondary: E's checkpoints on either side of the Gemini arm's sparsity (description)</summary>
+
+| comparison | seed | Gemini sparsity | lower: E sparsity, E largest loss, difference | upper: E sparsity, E largest loss, difference |
+|---|---|---|---|---|
+| B-Gemini − E | 0 | 8.71 % | it 4, 6.14 %, +8.30: **−4.44** [−6.29, −2.64] | it 5, 8.74 %, +12.79: **−8.93** [−11.15, −6.76] |
+| B-Gemini − E | 1 | 3.61 % | it 2, 2.42 %, +0.91: **+4.80** [+2.62, +6.45] | it 3, 4.09 %, +1.90: **+3.81** [+1.96, +5.39] |
+| B-Gemini − E | 2 | 4.50 % | it 3, 4.09 %, +6.71: **−2.33** [−4.28, −0.69] | it 4, 6.14 %, +9.30: **−4.92** [−6.87, −2.96] |
+| A-Gemini − E | 0 | 19.87 % | it 8, 18.23 %, +32.16: **−6.06** [−7.74, −2.26] | it 9, 20.09 %, +34.49: **−8.39** [−10.26, −4.46] |
+| A-Gemini − E | 1 | 18.86 % | it 8, 17.67 %, +28.42: **−0.76** [−4.12, +0.43] | it 9, 20.28 %, +35.30: **−7.63** [−9.92, −5.85] |
+| A-Gemini − E | 2 | 20.09 % | it 8, 17.67 %, +26.26: **+1.19** [−0.65, +3.25] | it 9, 20.28 %, +34.75: **−7.30** [−10.93, −5.36] |
+
+Over seeds (t 95 %):
+* B-Gemini − E: lower −0.66 [−12.68, +11.37], upper −3.35 [−19.52, +12.83].
+* A-Gemini − E: lower −1.88 [−11.20, +7.45], upper −7.77 [−9.17, −6.38].
+
+</details>
+
+**The advantage criteria, fixed in the plan** (point estimates, per seed):
+
+| criterion | seed 0 | seed 1 | seed 2 | result |
+|---|---|---|---|---|
+| 1, A-Gemini: lower largest loss than E at matched sparsity | −8.39 | −0.76 | −7.30 | **holds** (3 of 3) |
+| 1, B-Gemini: lower largest loss than E at matched sparsity | −8.93 | +3.81 | −2.33 | **holds** (2 of 3) |
+| 2, B-Gemini against C: more sparsity at no higher largest loss | 8.71 % vs 3.72 %, 3.86 vs 5.18: met | 3.61 % vs 3.35 %, 5.71 vs 5.55: not met | 4.50 % vs 4.46 %, 4.39 vs 4.81: met | **holds** (2 of 3) |
+
+**Plainly: both criteria hold.** Criterion 1 holds for both Gemini arms, and criterion 2 holds for B-Gemini. What the
+criteria do not show:
+* **Some of the margins are within item noise.**
+  * A-Gemini seed 1 is −0.76, with an item interval that includes zero.
+  * Criterion 2's seed 2 rests on 0.04 points more sparsity and 0.42 points less loss.
+  * The criteria use point estimates, as fixed, and do not require any interval to exclude zero.
+* **Over seeds, both t intervals include no difference:** B-Gemini −2.48 [−18.31, +13.34], A-Gemini −5.48
+  [−15.74, +4.77]. The heuristic's own loss varies by seed: at 4.09 %, E lost 1.90 points in seed 1 against 6.71 in
+  seed 2, and B-Gemini's one loss to E was against E's mildest seed.
+* **A-Gemini's large margins in seeds 0 and 2 are against E's final step.** That step raised E's largest loss by 2.3
+  and 8.5 points. Against E's previous checkpoint, 1.6–2.4 points less sparse, the differences are −6.06 and +1.19.
+* **Gemini's controller gets no seed,** unlike Part A's local model, so a rerun would not reproduce its proposals.
+* **The development model, with inspected held-out data, one model and three seeds.**
+
+**What the addendum says about the proposal's question.** With the base paper's controller, the LLM's choice of what
+to prune lost less than the heuristic's at matched sparsity, by point estimate: in all three seeds under the
+perplexity rule and in two of three under the gate. Under the gate it also reached more sparsity than the heuristic
+at no higher loss in two of three seeds, so both criteria fixed in advance hold. Several margins are within item noise
+and the intervals over seeds include no difference, so this is a favourable exploratory signal on the development
+model, not a confirmed advantage. The local 7B model of the previous addendum showed no such advantage.

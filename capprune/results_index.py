@@ -506,13 +506,38 @@ def _proposal_compare_matched(root: Path, folder: str) -> list[str]:
     return out
 
 
+def _proposal_compare_gemini(root: Path, folder: str) -> list[str]:
+    A = _opt(root / folder / "analysis.json")
+    out = ["EXPLORATORY (Qwen3-1.7B, the development model, held-out data inspected before; Gemini controller)"]
+    if A:
+        for m, name in A["arms"].items():
+            rs = sorted((r for r in A["runs"] if r["method"] == m and r.get("audited")), key=lambda r: r["seed"])
+            if rs:
+                out.append(f"{name}: " + "; ".join(
+                    f"seed {r['seed']} MLP sparsity {100 * r['achieved_sparsity']:.2f} %, largest loss {r['worst_loss']:+.2f} "
+                    f"({r['worst_category']}), {r['questions']:,} questions, {r['stop_reason']}" for r in rs))
+        c = A["criteria"]
+        for arm, v in c["matched"].items():
+            out.append(f"criterion 1, {arm} vs arm E at matched sparsity: lower in seeds {v['seeds_lower']} -> "
+                       f"{'holds' if v['holds'] else 'does not hold'}")
+        g = c["gate_vs_c"]
+        out.append(f"criterion 2, B-Gemini vs arm C (more sparsity, no higher loss): seeds {g['seeds_meeting']} -> "
+                   f"{'holds' if g['holds'] else 'does not hold'}")
+        if A.get("cost"):
+            out.append(f"Gemini cost ${A['cost']['spent']['usd']:.2f} as recorded in the journals (retried replies "
+                       f"not included; see the report); models that answered {A['cost']['served_models']}")
+        out.append(f"GPU hours {A['gpu_hours']['total']:.2f} of {A['gpu_hours']['budget']:.0f}")
+    return out
+
+
 EXTRACTORS = {"allocation": _allocation, "study2": _study2, "nm_ladder": _nm_ladder, "nm_generation": _nm_generation,
               "study2_generation": _study2_generation, "study3": _study3, "confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
               "matched_signals": _matched_signals, "matched_signals_ordinary": _matched_signals_ordinary, "search_runs": _search_runs, "ranked_run": _ranked_run, "boundary": _boundary, "compare": _compare,
               "ranker": _ranker, "fixed_state": _fixed_state, "gap": _gap, "adaptive_replay": _adaptive_replay,
               "gate_design": _gate_design,
               "proposal_compare_a": _proposal_compare_a, "proposal_compare_b": _proposal_compare_b,
-              "proposal_compare_matched": _proposal_compare_matched}
+              "proposal_compare_matched": _proposal_compare_matched,
+              "proposal_compare_gemini": _proposal_compare_gemini}
 
 
 # ============================================================================ the index

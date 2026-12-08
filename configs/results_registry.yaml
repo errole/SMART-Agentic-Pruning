@@ -281,6 +281,14 @@ experiments:
     docs: docs/fourway_report.md
     extractor: proposal_compare_matched
     label: exploratory, description only (development model with inspected held-out data; plan f85144d committed before any scoring)
+  - id: proposal-compare-gemini
+    title: "EXPLORATORY: Part A follow-up with the base paper's controller (Gemini gemini-3-flash-preview): arms A and B re-run, seeds 0-2, matched sparsity against arm E, two advantage criteria"
+    folder: proposal-compare/gemini
+    configs: [configs/fourway_gemini.yaml, docs/fourway_gemini_plan.md]
+    reports: [proposal-compare/gemini/analysis.md, proposal-compare/gemini/analysis.json, proposal-compare/gemini/cost.json, proposal-compare/gemini/matched/analysis.json]
+    docs: docs/fourway_report.md
+    extractor: proposal_compare_gemini
+    label: exploratory, description only (development model with inspected held-out data; plan 414b169 committed before any run; criteria fixed in the plan)
   - id: kl-probe-smoke-qwen
     title: "GPU smoke test of the amendment-2 proposer (KL probe after a rank-1 rejection, counterfactual log) on Qwen3-1.7B"
     folder: _smoke/kl-probe-qwen
