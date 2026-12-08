@@ -72,7 +72,7 @@ def _cfg(tmp_path: Path) -> dict:
 def _fake_part_a(root: Path) -> None:
     # E accepts 0.01, 0.02 (a rejected step and a resumed duplicate in between), 0.04; A ends at 0.035, B at 0.005
     _run(root, "greedy_ppl__t20__s0", [(1, "e1", 0.01, "accept"), (2, "x", 0.01, "reject"), (3, "e3", 0.02, "accept"),
-                                       (3, "e3", 0.02, "accept"), (4, "e4", 0.04, "accept")], "e4", 0.04)
+                                       (3, "e3", 0.02, "accept"), (4, "e4", 0.04, "accept")], "e4", 0.0400004)  # the journal rounds to 6 decimals
     _run(root, "llm_ppl__t20__s0", [(1, "a1", 0.035, "accept")], "a1", 0.035)
     _run(root, "llm_cap__t20__s0", [(1, "b1", 0.005, "accept")], "b1", 0.005)
 

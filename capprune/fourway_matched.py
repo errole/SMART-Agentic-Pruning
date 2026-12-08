@@ -92,7 +92,8 @@ def select(cfg: dict) -> Path:
         rd = root / run_id(src, tgt, s)
         chain = accepted_chain(rd)
         summ = read_json(rd / "final" / "summary.json")
-        if abs(chain[-1]["rho"] - float(summ["achieved_sparsity"])) > 1e-9 or chain[-1]["state_id"] != final_state_id(rd):
+        # the journal records rho_after rounded to 6 decimals (search/loop.py), hence the 1e-6 tolerance here and in score
+        if abs(chain[-1]["rho"] - float(summ["achieved_sparsity"])) > 1e-6 or chain[-1]["state_id"] != final_state_id(rd):
             raise RuntimeError(f"{rd.name}: the journal's last accepted state is not the run's final state")
         entry = {"seed": s, "source_run": rd.name, "chain": chain, "arms": {}}
         for arm in M["matched_arms"]:
@@ -282,7 +283,7 @@ def analyze(cfg: dict, rows: list[dict] | None = None) -> Path:
             return {"name": name, "rho": sel["states"][name]["rho"], "pq": None, "missing": j.get("skipped", "not scored")}
         cl = category_losses(rows, dense_pq, j["per_question"])
         wc, wl = worst(cl)
-        return {"name": name, "rho": sel["states"][name]["rho"], "pq": j["per_question"], "worst_loss": wl,
+        return {"name": name, "rho": j.get("mlp_sparsity", sel["states"][name]["rho"]), "pq": j["per_question"], "worst_loss": wl,
                 "worst_category": wc, "category_losses": cl, "iteration": sel["states"][name]["iteration"]}
 
     out: dict = {"label": M["label"], "meta": _meta(), "reproduction_check": chk, "reproduced": reproduced,
