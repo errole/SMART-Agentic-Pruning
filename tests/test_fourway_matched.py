@@ -96,6 +96,21 @@ def test_select_writes_the_matches_primary_first_and_reads_only(tmp_path):
     assert st["primary"] is False and st["roles"] == ["llm_ppl:lower"] and st["mask_sha256_recorded"] == "sha-e3"
 
 
+def test_the_cli_command_runs_select(tmp_path, monkeypatch):
+    import os
+
+    from capprune.cli import main
+
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", os.environ.get("CUDA_VISIBLE_DEVICES", ""))  # restored after the test
+    _fake_part_a(tmp_path / "partA")
+    assert main(["fourway-matched", "select", "--config", str(CONFIG),
+                 "--set", f"experiment.runs_dir={(tmp_path / 'partA').as_posix()}",
+                 "--set", f"fourway_matched.out_dir={(tmp_path / 'matched').as_posix()}",
+                 "--set", "fourway_matched.seeds=[0]"]) == 0
+    sel = json.loads((tmp_path / "matched" / "selection.json").read_text(encoding="utf-8"))
+    assert sel["score_order"] == ["E_s0_it01", "E_s0_it04", "E_s0_it03"]
+
+
 def test_select_refuses_a_journal_that_does_not_end_at_the_final_state(tmp_path):
     _fake_part_a(tmp_path / "partA")
     _w(tmp_path / "partA" / "greedy_ppl__t20__s0" / "ckpt" / "ckpt-000005.json", {"payload": {"state_id": "other"}})

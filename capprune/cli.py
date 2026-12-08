@@ -702,8 +702,7 @@ def cmd_fourway_matched(args) -> int:
     setup_logging()
     cfg = _cfg(args)
     p = {"select": fm.select, "score": fm.score, "analyze": fm.analyze}[args.phase](cfg)
-    print(f"
-written: {p}")
+    print(f"\nwritten: {p}")
     return 0
 
 
