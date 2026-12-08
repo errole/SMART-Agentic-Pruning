@@ -273,6 +273,14 @@ experiments:
     docs: docs/budget_replay_report.md
     extractor: proposal_compare_b
     label: exploratory, description only (no model run; plan ab535b4 committed before the replay; every outcome file SHA-256 checked)
+  - id: proposal-compare-matched
+    title: "EXPLORATORY: Part A follow-up, arms A and B (local LLM) against arm E (heuristic + perplexity) at matched MLP sparsity, Qwen3-1.7B, seeds 0-2"
+    folder: proposal-compare/matched
+    configs: [configs/fourway_matched.yaml, docs/fourway_matched_plan.md]
+    reports: [proposal-compare/matched/analysis.md, proposal-compare/matched/analysis.json, proposal-compare/matched/selection.json]
+    docs: docs/fourway_report.md
+    extractor: proposal_compare_matched
+    label: exploratory, description only (development model with inspected held-out data; plan f85144d committed before any scoring)
   - id: kl-probe-smoke-qwen
     title: "GPU smoke test of the amendment-2 proposer (KL probe after a rank-1 rejection, counterfactual log) on Qwen3-1.7B"
     folder: _smoke/kl-probe-qwen

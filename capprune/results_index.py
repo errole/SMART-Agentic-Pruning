@@ -490,12 +490,29 @@ def _proposal_compare_b(root: Path, folder: str) -> list[str]:
     return out
 
 
+def _proposal_compare_matched(root: Path, folder: str) -> list[str]:
+    A = _opt(root / folder / "analysis.json")
+    out = ["EXPLORATORY (Qwen3-1.7B, the development model, held-out data inspected before; description only)"]
+    if A:
+        c = A["reproduction_check"]
+        out.append(f"reproduction check: dense {c['dense_agree']}/{c['dense_items']}, {c['arm_run']} "
+                   f"{c['arm_agree']}/{c['arm_items']} held-out items agree with the stored audits")
+        for arm, R in A["arms"].items():
+            t = R["over_seeds"]["nearest"]
+            out.append(f"{arm} - {A['source_arm']} at the nearest E state, largest loss {t['mean']:+.2f} points"
+                       + (f" [t95 {t['lo']:+.2f}, {t['hi']:+.2f}]" if t["lo"] is not None else "") + ": " + "; ".join(
+                           f"seed {p['seed']} {100 * p['arm']['rho']:.2f} % vs {100 * p['nearest']['rho']:.2f} % "
+                           f"{p['nearest']['diff']:+.2f}" for p in R["per_seed"] if p.get("nearest") and "diff" in p["nearest"]))
+    return out
+
+
 EXTRACTORS = {"allocation": _allocation, "study2": _study2, "nm_ladder": _nm_ladder, "nm_generation": _nm_generation,
               "study2_generation": _study2_generation, "study3": _study3, "confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
               "matched_signals": _matched_signals, "matched_signals_ordinary": _matched_signals_ordinary, "search_runs": _search_runs, "ranked_run": _ranked_run, "boundary": _boundary, "compare": _compare,
               "ranker": _ranker, "fixed_state": _fixed_state, "gap": _gap, "adaptive_replay": _adaptive_replay,
               "gate_design": _gate_design,
-              "proposal_compare_a": _proposal_compare_a, "proposal_compare_b": _proposal_compare_b}
+              "proposal_compare_a": _proposal_compare_a, "proposal_compare_b": _proposal_compare_b,
+              "proposal_compare_matched": _proposal_compare_matched}
 
 
 # ============================================================================ the index

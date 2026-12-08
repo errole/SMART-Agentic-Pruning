@@ -7,6 +7,7 @@
   live-gate pilots and the gap diagnostic. The held-out numbers below (MMLU final split, FreebaseQA eval, WikiText-2
   test) are therefore not an untouched test.
 * **One model, three seeds.** Every interval over seeds has 2 degrees of freedom.
+* **Addendum (2026-12-07):** a follow-up at matched sparsity is at the end of this report. It changes no number above.
 
 **Question.** The proposal promised to "separately measure the contributions of adaptive testing and LLM-guided
 pruning", under matched testing and controller/search budgets. With the same pruning mode, the same 10 proposals per
@@ -304,3 +305,115 @@ worst MMLU category. The capability gate and the LLM controller each kept that l
 stopping at 0.9–4.5 % sparsity, so these runs cannot separate either contribution from simply pruning less. The gate
 refused steps because it measured capability loss; the LLM chose small steps on its own, even when its feedback told
 it to prune more.
+
+## Addendum (2026-12-07): arms A and B against arm E at matched sparsity
+
+**Status: EXPLORATORY. Description only; no pass/fail verdict.** This section was added after the report above and
+changes none of its numbers.
+* **Plan:** [`fourway_matched_plan.md`](fourway_matched_plan.md). It was committed and pushed at `f85144d` before
+  anything was scored. Nothing in the plan changed.
+* **Two code fixes followed, before any scoring:**
+  * `02aaabd`: a broken print line in the new command;
+  * `d2da7e7`: a sparsity tolerance that the journal's 6-decimal rounding exceeded.
+
+  Selection, scoring and analysis ran at `d2da7e7` on a clean tree.
+* **Qwen3-1.7B is the development model, with held-out data inspected before,** as above.
+
+**Question.** At the same sparsity, does the LLM's choice of what to prune lose less than the heuristic's?
+
+**How.** Sources are in `~/cap-prune-runs/proposal-compare/matched/` (⟨matched⟩): `selection.json`, `scores/`,
+`analysis.json` and `analysis.md`.
+* **The heuristic's counterparts.** Arm E (heuristic + perplexity) passed through the sparsity of arms A and B on its
+  way to 20 %, and it accepted every step. Its intermediate checkpoints are the heuristic's own choices at about the
+  same sparsity.
+* **Rebuilt and scored.** For each seed, E's accepted checkpoint nearest in MLP sparsity to that seed's arm A and arm B
+  final checkpoint was rebuilt from E's stored mask, with its SHA-256 and sparsity checked against the run's records.
+  It was scored on the same 8,428 held-out MMLU items with the final audit's procedure.
+* **Reproduction check.** Rescoring arm A seed 0's final checkpoint with this procedure reproduced its stored audit on
+  all 8,428 items, and dense's on its first 512. So Part A's stored audits are used for dense, A and B.
+* **Differences** are the LLM arm minus E, paired by seed, with the intervals of §3: an item bootstrap per seed and a
+  t interval over seeds.
+* **GPU:** 0.44 h on card 0, of the 1-hour budget. That covers the check and nine E checkpoints.
+
+**Main table.** "Largest loss" is the largest held-out category loss against dense, in points.
+
+| comparison | seed | LLM arm: MLP sparsity | LLM arm: largest loss | E checkpoint | E: MLP sparsity | E: largest loss | difference [item bootstrap 95 %] |
+|---|---|---|---|---|---|---|---|
+| B (LLM + CAP gate) − E | 0 | 0.86 % | +1.59 (STEM) | it 1 | 1.12 % | +1.07 (Other) | +0.51 [−0.66, +1.46] |
+| B (LLM + CAP gate) − E | 1 | 1.56 % | +3.16 (Other) | it 1 | 1.12 % | +0.07 (Humanities) | +3.09 [+1.98, +4.44] |
+| B (LLM + CAP gate) − E | 2 | 1.23 % | +1.66 (Other) | it 1 | 1.12 % | +1.37 (STEM) | +0.29 [−0.79, +1.63] |
+| B (LLM + CAP gate) − E | **mean [t 95 %]** | | | | B sparser by 0.10 points | | **+1.30** [−2.57, +5.17] |
+| A (LLM + perplexity) − E | 0 | 2.94 % | +4.29 (Other) | it 2 | 2.42 % | +3.12 (STEM) | +1.17 [−0.85, +2.67] |
+| A (LLM + perplexity) − E | 1 | 3.61 % | +6.22 (Other) | it 3 | 4.09 % | +1.90 (STEM) | +4.32 [+2.35, +6.17] |
+| A (LLM + perplexity) − E | 2 | 3.20 % | +4.83 (Other) | it 2 | 2.42 % | +5.90 (Social Sciences) | −1.08 [−3.36, +0.65] |
+| A (LLM + perplexity) − E | **mean [t 95 %]** | | | | A sparser by 0.27 points | | **+1.47** [−5.26, +8.20] |
+
+* **At about the same sparsity, neither LLM arm lost less than the heuristic.**
+  * On average the LLM arms lost more: +1.30 points for B and +1.47 for A.
+  * Both t intervals include zero: [−2.57, +5.17] and [−5.26, +8.20].
+* **Seed 1 drives the means.**
+  * There, both LLM arms lost clearly more: +3.09 and +4.32 points, with item intervals above zero.
+  * This holds against E's checkpoints on both sides of the arm's sparsity (table below).
+  * In the other four seed comparisons, the difference is within item noise (−1.08 to +1.17).
+* **The match is approximate.** E's nearest checkpoint was 0.11–0.78 points of sparsity from the arm.
+  * The arm was the sparser one in four of the six cases.
+  * In seed 1 of A, E was the sparser one (4.09 % against 3.61 %) and still lost 4.3 points less.
+* **The gate filtered B's steps; E's were never gated.** B's steps passed the capability gate on the pruning-time pool,
+  and E's never faced it. If anything, that favours B.
+
+<details><summary>Secondary: E's checkpoints on either side of the arm's sparsity (description)</summary>
+
+"Lower" is E's nearest checkpoint at or below the arm's sparsity, or dense when E has none. "Upper" is the nearest
+at or above. Differences are the LLM arm minus E, with an item bootstrap 95 % interval.
+
+| comparison | seed | arm sparsity | lower: E sparsity, E largest loss, difference | upper: E sparsity, E largest loss, difference |
+|---|---|---|---|---|
+| B − E | 0 | 0.86 % | dense, 0.00 %, 0.00: **+1.59** [+0.90, +2.85] | it 1, 1.12 %, +1.07: **+0.51** [−0.69, +1.41] |
+| B − E | 1 | 1.56 % | it 1, 1.12 %, +0.07: **+3.09** [+2.00, +4.50] | it 2, 2.42 %, +0.91: **+2.25** [+1.15, +3.70] |
+| B − E | 2 | 1.23 % | it 1, 1.12 %, +1.37: **+0.29** [−0.79, +1.61] | it 2, 2.42 %, +5.90: **−4.24** [−6.06, −2.80] |
+| A − E | 0 | 2.94 % | it 2, 2.42 %, +3.12: **+1.17** [−0.86, +2.74] | it 3, 4.09 %, +6.03: **−1.74** [−3.96, +0.62] |
+| A − E | 1 | 3.61 % | it 2, 2.42 %, +0.91: **+5.31** [+3.43, +6.92] | it 3, 4.09 %, +1.90: **+4.32** [+2.34, +6.06] |
+| A − E | 2 | 3.20 % | it 2, 2.42 %, +5.90: **−1.08** [−3.40, +0.64] | it 3, 4.09 %, +6.71: **−1.89** [−4.28, +0.22] |
+
+Over seeds (t 95 %):
+* B − E: lower +1.66 [−1.83, +5.14], upper −0.49 [−8.84, +7.86].
+* A − E: lower +1.80 [−6.24, +9.85], upper +0.23 [−8.56, +9.02].
+
+Held-out loss per category of the E checkpoints (points):
+
+| E checkpoint | seed | MLP sparsity | Humanities | Other | STEM | Social Sciences |
+|---|---|---|---|---|---|---|
+| it 1 | 0 | 1.12 % | +0.39 | +1.07 | +1.06 | +0.97 |
+| it 2 | 0 | 2.42 % | +2.76 | +2.36 | +3.12 | +2.11 |
+| it 3 | 0 | 4.09 % | +3.26 | +3.91 | +6.03 | +3.14 |
+| it 1 | 1 | 1.12 % | +0.07 | −0.05 | −0.05 | −0.16 |
+| it 2 | 1 | 2.42 % | +0.53 | +0.91 | +0.53 | +0.00 |
+| it 3 | 1 | 4.09 % | +0.46 | +1.23 | +1.90 | +0.16 |
+| it 1 | 2 | 1.12 % | +0.46 | +0.75 | +1.37 | +0.60 |
+| it 2 | 2 | 2.42 % | +4.60 | +4.34 | +5.50 | +5.90 |
+| it 3 | 2 | 4.09 % | +4.92 | +4.45 | +6.71 | +5.63 |
+
+</details>
+
+* **The heuristic's own loss varies a lot between seeds.** That spread is as large as the differences measured here,
+  and three seeds cannot average it out.
+
+  | E's MLP sparsity | seed 0 | seed 1 | seed 2 |
+  |---|---|---|---|
+  | 2.42 % | 3.1 | 0.9 | 5.9 |
+  | 4.09 % | 6.0 | 1.9 | 6.7 |
+
+  Values are E's largest category loss, in points. Each seed uses different calibration windows, so the heuristic
+  picks different units.
+* **My reading, not tested:** the LLM concentrated its cuts in L0 and L1 (§4), and its worst category was Other in
+  five of its six runs. The heuristic spread each of these steps over 6–9 layers, mostly in the middle (L9–L23).
+
+**Limits.**
+* The development model, with inspected held-out data, one model and three seeds.
+* The match is approximate: E's checkpoints are 1.1–1.7 points apart in this range.
+* The E checkpoints are intermediate states of one heuristic run per seed. They are not separately tuned runs.
+
+**What the addendum says about the proposal's question.** At about the same sparsity, the LLM's choice of what to
+prune did not lose less than the heuristic's. On average it lost 1.3–1.5 points more in its worst category, with
+intervals that include no difference, and in seed 1 both LLM arms lost clearly more. These runs give no sign that
+the LLM chose better: the smaller losses of its arms in §3 are accounted for by pruning less.
