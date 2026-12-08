@@ -1,0 +1,306 @@
+# LLM guidance against adaptive testing: four-way report (2026-12-07)
+
+**Status: EXPLORATORY. Description only; no pass/fail verdict.**
+* **Plan:** [`proposal_compare_plan.md`](proposal_compare_plan.md), Part A. It was committed and pushed (`ab535b4`)
+  before any run. Every run used that commit on a clean tree. Nothing in the plan was changed.
+* **Qwen3-1.7B is the project's development model, and its held-out data has been inspected before,** in the
+  live-gate pilots and the gap diagnostic. The held-out numbers below (MMLU final split, FreebaseQA eval, WikiText-2
+  test) are therefore not an untouched test.
+* **One model, three seeds.** Every interval over seeds has 2 degrees of freedom.
+
+**Question.** The proposal promised to "separately measure the contributions of adaptive testing and LLM-guided
+pruning", under matched testing and controller/search budgets. With the same pruning mode, the same 10 proposals per
+run and the same testing settings, what does each change on its own do to held-out capability loss and to how far a
+run prunes?
+
+**Sources.** Paths are relative to `~/cap-prune-runs/proposal-compare/partA/`:
+
+| key | file |
+|---|---|
+| ⟨runs⟩ | `<method>__t20__s<seed>/journal.jsonl` (every attempt), `final/summary.json`, `final/mmlu.json` (held-out per item) |
+| ⟨dense⟩ | `dense/final/` |
+| ⟨analysis⟩ | `analysis.json` (rendered as `analysis.md`), written by `capprune proposal-compare partA` at `ab535b4` on a clean tree |
+| ⟨bench⟩ | `_live/bench-<session>.json`, one session per seed |
+| ⟨driver⟩ | `driver.log`, `supervise.out`, `bench.out` |
+| ⟨server⟩ | `../ollama/serve.log` (the controller server) |
+
+## 1. Setup
+
+| arm | method | controller | acceptance rule |
+|---|---|---|---|
+| A | `llm_ppl` | local LLM | perplexity rollback: undo a step that raises C4 perplexity by more than 15 % (the base paper's rule) |
+| B | `llm_cap` | local LLM | CAP capability gate, threshold-aware allocation |
+| E | `greedy_ppl` | heuristic | perplexity rollback |
+| C | `greedy_cap` | heuristic | CAP capability gate, threshold-aware allocation |
+| D | `llm_cap_rr` | local LLM | CAP capability gate, round-robin allocation (the extra arm, in no comparison) |
+
+**Identical across arms** (plan A2):
+* **Model and pruning:** Qwen3-1.7B, bf16, structured Wanda on MLP channels in multiples of 64, 28 units `L0.mlp`…`L27.mlp`.
+* **Each proposal** adds 0.01–0.10 to the sparsity of each unit it names.
+* **10 proposals per run,** target 20 % of the eligible (MLP) weights, seeds 0, 1, 2.
+* **The capability gate:** at most 3 points of loss per MMLU category on the pruning-time probe pool, up to 5,614
+  questions per proposal, α 0.05 per side.
+* **The audit after each run:** MMLU final split (8,428 items, 5-shot), FreebaseQA eval and WikiText-2 test.
+
+**Controller:**
+* **Model:** Ollama `qwen2.5:7b-instruct` (Q4_K_M), the pilot's model, served on its own pinned server on card 1.
+  * Settings for every LLM arm: temperature 0.5, history window 1, and the run seed sent with each request.
+  * Ollama is 0.40.19; the pilot ran 0.40.16.
+* **Worker:** every pruning run ran on card 0, one at a time.
+
+**Pairing.** Runs with the same seed share calibration windows and gate question orders. The heuristic arms show it:
+`greedy_ppl` and `greedy_cap` made the same proposals, with the same perplexity changes, up to the gate's first
+rejection.
+
+## 2. Results
+
+**Main table: arm means over the three seeds, with the range in brackets** ⟨analysis⟩. "Largest loss" is the largest
+held-out MMLU category loss against dense, in accuracy points.
+
+| arm | MLP sparsity % | largest loss | MMLU loss | FreebaseQA EM (dense 0.209) | WikiText-2 (dense 16.72) | MMLU questions used | GPU min per run | accept / reject (3 runs) | stop reason |
+|---|---|---|---|---|---|---|---|---|---|
+| A: LLM + perplexity | 3.25 [2.94–3.61] | 5.11 [4.29–6.22] | 3.18 [2.44–3.73] | 0.167 [0.159–0.174] | 23.52 [21.58–26.04] | 0 | 5.7 [5.7–5.8] | 26 / 4 | `max_iterations` |
+| B: LLM + CAP gate | 1.22 [0.86–1.56] | 2.14 [1.59–3.16] | 1.24 [0.77–1.91] | 0.201 [0.200–0.202] | 16.89 [16.87–16.93] | 33,407 [26,069–37,426] | 9.9 [8.7–11.1] | 19 / 11 | `max_iterations` |
+| E: heuristic + perplexity | 20.21 [20.09–20.28] | 34.84 [34.49–35.30] | 27.72 [26.02–29.00] | 0.098 [0.090–0.106] | 21.57 [20.66–22.21] | 0 | 5.7 [5.6–6.0] | 27 / 0 | `target_reached` |
+| C: heuristic + CAP gate | 3.84 [3.35–4.46] | 5.18 [4.81–5.55] | 2.41 [1.97–2.82] | 0.192 [0.188–0.199] | 16.99 [16.97–17.00] | 28,191 [25,725–29,927] | 9.0 [8.7–9.2] | 13 / 17 | `max_iterations` |
+| D: LLM + CAP gate, round-robin (extra) | 1.46 [0.93–2.23] | 2.04 [0.64–3.49] | 1.17 [0.53–1.53] | 0.204 [0.202–0.206] | 16.90 [16.79–17.07] | 33,012 [21,700–41,552] | 9.7 [8.3–10.8] | 25 / 5 | `max_iterations` |
+
+* **Only the heuristic controller under the perplexity rule reached 20 %.** It stopped early (`target_reached`) after
+  9 proposals, with 26–29 points lost on held-out MMLU overall and 34–35 in its worst category.
+* **Every other run spent all 10 proposals** (`max_iterations`) and ended at 0.9–4.5 % sparsity.
+* **No run stopped on the controller's own initiative** (`agent_stop`), and no attempt was inconclusive.
+
+<details><summary>Per run, and per category</summary>
+
+| arm | seed | MLP sparsity | largest loss (category) | MMLU loss | FreebaseQA | WikiText-2 | GPU s | wall s | MMLU questions | perplexity evaluations | accept / reject / inconcl. | stop reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `llm_ppl` | 0 | 2.94 % | +4.29 (Other) | +2.44 | 0.1737 | 21.58 | 348 | 358 | 0 | 10 | 9 / 1 / 0 | `max_iterations` |
+| `llm_ppl` | 1 | 3.61 % | +6.22 (Other) | +3.73 | 0.1592 | 26.04 | 343 | 355 | 0 | 10 | 9 / 1 / 0 | `max_iterations` |
+| `llm_ppl` | 2 | 3.20 % | +4.83 (Other) | +3.36 | 0.1692 | 22.93 | 342 | 353 | 0 | 10 | 8 / 2 / 0 | `max_iterations` |
+| `llm_cap` | 0 | 0.86 % | +1.59 (STEM) | +0.77 | 0.2005 | 16.93 | 664 | 676 | 37,426 | 10 | 6 / 4 / 0 | `max_iterations` |
+| `llm_cap` | 1 | 1.56 % | +3.16 (Other) | +1.91 | 0.2020 | 16.88 | 521 | 530 | 26,069 | 10 | 5 / 5 / 0 | `max_iterations` |
+| `llm_cap` | 2 | 1.23 % | +1.66 (Other) | +1.04 | 0.2010 | 16.87 | 606 | 614 | 36,725 | 10 | 8 / 2 / 0 | `max_iterations` |
+| `greedy_ppl` | 0 | 20.09 % | +34.49 (Social Sciences) | +26.02 | 0.1064 | 21.83 | 361 | 361 | 0 | 9 | 9 / 0 / 0 | `target_reached` |
+| `greedy_ppl` | 1 | 20.28 % | +35.30 (Social Sciences) | +29.00 | 0.0901 | 22.21 | 336 | 336 | 0 | 9 | 9 / 0 / 0 | `target_reached` |
+| `greedy_ppl` | 2 | 20.28 % | +34.75 (Other) | +28.14 | 0.0961 | 20.66 | 334 | 334 | 0 | 9 | 9 / 0 / 0 | `target_reached` |
+| `greedy_cap` | 0 | 3.72 % | +5.18 (STEM) | +2.82 | 0.1894 | 16.99 | 551 | 551 | 29,927 | 10 | 4 / 6 / 0 | `max_iterations` |
+| `greedy_cap` | 1 | 3.35 % | +5.55 (STEM) | +1.97 | 0.1994 | 17.00 | 523 | 523 | 25,725 | 10 | 3 / 7 / 0 | `max_iterations` |
+| `greedy_cap` | 2 | 4.46 % | +4.81 (STEM) | +2.44 | 0.1877 | 16.97 | 547 | 547 | 28,922 | 10 | 6 / 4 / 0 | `max_iterations` |
+| `llm_cap_rr` | 0 | 1.23 % | +1.98 (Other) | +1.46 | 0.2017 | 16.84 | 648 | 659 | 41,552 | 10 | 9 / 1 / 0 | `max_iterations` |
+| `llm_cap_rr` | 1 | 2.23 % | +0.64 (Other) | +0.53 | 0.2030 | 17.07 | 499 | 511 | 21,700 | 10 | 9 / 1 / 0 | `max_iterations` |
+| `llm_cap_rr` | 2 | 0.93 % | +3.49 (STEM) | +1.53 | 0.2062 | 16.79 | 599 | 608 | 35,783 | 10 | 7 / 3 / 0 | `max_iterations` |
+
+Held-out loss per category (points, dense minus pruned):
+
+| arm | seed | Humanities | Other | STEM | Social Sciences |
+|---|---|---|---|---|---|
+| `llm_ppl` | 0 | +1.27 | +4.29 | +2.22 | +2.60 |
+| `llm_ppl` | 1 | +2.58 | +6.22 | +4.33 | +2.33 |
+| `llm_ppl` | 2 | +2.83 | +4.83 | +2.91 | +3.14 |
+| `llm_cap` | 0 | +0.14 | +1.18 | +1.59 | +0.49 |
+| `llm_cap` | 1 | +1.42 | +3.16 | +2.91 | +0.38 |
+| `llm_cap` | 2 | +0.57 | +1.66 | +1.37 | +0.81 |
+| `greedy_ppl` | 0 | +19.48 | +28.04 | +25.53 | +34.49 |
+| `greedy_ppl` | 1 | +21.21 | +34.21 | +29.33 | +35.30 |
+| `greedy_ppl` | 2 | +19.72 | +34.75 | +27.96 | +34.54 |
+| `greedy_cap` | 0 | +2.05 | +2.25 | +5.18 | +2.17 |
+| `greedy_cap` | 1 | +0.67 | +1.82 | +5.55 | +0.43 |
+| `greedy_cap` | 2 | +1.27 | +2.63 | +4.81 | +1.62 |
+| `llm_cap_rr` | 0 | +0.96 | +1.98 | +1.90 | +1.25 |
+| `llm_cap_rr` | 1 | +0.60 | +0.64 | +0.48 | +0.38 |
+| `llm_cap_rr` | 2 | +1.06 | +1.02 | +3.49 | +0.76 |
+
+</details>
+
+## 3. The four planned comparisons
+
+Each difference is the first arm minus the second, paired by seed. Per seed, the bracket is a 95 % paired,
+category-stratified item bootstrap (2,000 resamples). Over seeds, it is a 95 % t interval with 2 degrees of freedom.
+Negative means the first arm lost less, or pruned less.
+
+| comparison | seed 0 | seed 1 | seed 2 | mean [t 95 %] |
+|---|---|---|---|---|
+| gate effect, LLM: `llm_cap` − `llm_ppl`, **largest loss** | -2.70 [-4.30, -0.86] | -3.06 [-4.72, -1.00] | -3.16 [-4.61, -1.50] | **-2.97** [-3.57, -2.38] |
+| gate effect, LLM: `llm_cap` − `llm_ppl`, **sparsity** (points) | -2.08 | -2.05 | -1.97 | **-2.03** [-2.17, -1.89] |
+| gate effect, heuristic: `greedy_cap` − `greedy_ppl`, **largest loss** | -29.31 [-32.54, -26.09] | -29.75 [-33.14, -27.45] | -29.94 [-33.56, -27.81] | **-29.67** [-30.47, -28.86] |
+| gate effect, heuristic: `greedy_cap` − `greedy_ppl`, **sparsity** (points) | -16.37 | -16.93 | -15.81 | **-16.37** [-17.76, -14.98] |
+| controller effect, perplexity rule: `llm_ppl` − `greedy_ppl`, **largest loss** | -30.20 [-33.23, -27.06] | -29.08 [-32.42, -26.81] | -29.92 [-33.25, -28.10] | **-29.73** [-31.18, -28.29] |
+| controller effect, perplexity rule: `llm_ppl` − `greedy_ppl`, **sparsity** (points) | -17.15 | -16.67 | -17.08 | **-16.96** [-17.61, -16.32] |
+| controller effect, CAP gate: `llm_cap` − `greedy_cap`, **largest loss** | -3.59 [-5.23, -1.61] | -2.39 [-3.91, -0.19] | -3.15 [-4.58, -1.17] | **-3.04** [-4.56, -1.53] |
+| controller effect, CAP gate: `llm_cap` − `greedy_cap`, **sparsity** (points) | -2.86 | -1.79 | -3.24 | **-2.63** [-4.50, -0.76] |
+
+* **Gate effect, heuristic controller.** The perplexity rule never stopped the heuristic. Its largest rise in perplexity
+  from one step was 12.5 %, under the 15 % limit, so it pruned to 20 % and lost 34–35 points in a category. The gate
+  rejected 4–7 of its 10 proposals and stopped it at 3.4–4.5 % sparsity, 30 points less loss.
+* **Gate effect, LLM controller.** The gate cut the largest loss by 3.0 points [2.4, 3.6] and sparsity by 2.0 points.
+  The perplexity rule did roll back 1–2 LLM steps per run, each raising perplexity by 16–31 %. It accepted steps that
+  cost up to 8.8 % perplexity each.
+* **Controller effect, perplexity rule.** The LLM arm lost 29.7 points less than the heuristic, but pruned 17 points
+  less: it reached 2.9–3.6 %.
+* **Controller effect, capability gate.** The LLM arm lost 3.0 points less [1.5, 4.6], and pruned 2.6 points less
+  [0.8, 4.5].
+* **In every comparison the arm with the smaller loss is also the arm that pruned less.** So none of the four
+  differences separates less damage per unit of sparsity from simply pruning less. The plan fixed no adjustment for
+  this, and none is made.
+* **Outside the planned comparisons.** The two arms that ended at similar sparsity sit on the diagonal of the 2 × 2:
+  * A (LLM + perplexity) reached 2.9–3.6 % with a largest loss of 4.3–6.2 points;
+  * C (heuristic + gate) reached 3.4–4.5 % with 4.8–5.6 points.
+
+  This is noted, not tested.
+
+## 4. How the two controllers moved ⟨runs⟩
+
+**The heuristic**
+* Its first step is about 1 % of eligible weights. It grows the step ×1.25 after an accept with a perplexity change under 2 %,
+  halves it after a rollback, and caps it at 3 %.
+* It spreads each step as +0.05 over 6–17 units, mostly the middle layers L9–L23.
+* Under the perplexity rule every step was accepted, and it reached 20 % in 9 steps.
+* Under the gate, rejections shrank its steps to 2–5 units, and 13 of its 30 proposals were accepted.
+
+**The LLM**
+* In the 2 × 2 it named one or two units per proposal (once three, once five), with increments of 0.01–0.10.
+  * Mostly `L0.mlp` and `L1.mlp`.
+  * Otherwise the next early layers L2–L7, and once L17 and L18.
+* **Under the perplexity rule** it put 37–43 % of L0's and L1's channels into the mask. 22 of its 30 feedback messages
+  said "Too conservative - Minimal sparsity gain; you can prune more aggressively", and it still took the same small
+  steps. Its worst category was Other in all three runs.
+* **Under the gate,** it shrank its increments to 0.01–0.03 after most rejections, and it ended at 0.9–1.6 %.
+* **Its step size caps its progress.** Two units at the maximum 0.10 add 0.71 % of eligible weights, so 10 such
+  proposals reach at most 7.1 %. At the increments it chose, reaching 20 % within 10 proposals was out of reach under
+  either rule.
+* **Validity:** every reply of the LLM arms was valid, with no fallbacks, unknown units or clamped increments. The
+  controller took 8–12 s per run in all, about 1 s per proposal.
+
+## 5. Testing cost and GPU time ⟨analysis⟩ ⟨driver⟩
+
+* **MMLU questions:**
+  * the gate arms scored 25,725–37,426 probe questions per run: B 33,407 on average (3,341 per proposal), and
+    C 28,191 (2,819 per proposal);
+  * the perplexity arms scored none.
+* **Perplexity evaluations:** every arm computed one C4 perplexity evaluation (32 × 2,048 tokens) per proposal, 9 or
+  10 per run.
+  * Only the perplexity arms decided on it.
+  * The heuristic also uses it to size its next step.
+  * The LLM sees it in its feedback.
+* **GPU time per run** (wall time minus controller wait), with the final audit: 5.6–6.0 min for the perplexity arms,
+  8.7–11.1 min for the gate arms.
+* **GPU hours: 3.85 of the 16-hour budget.**
+  * Card 0: 2.11 h of runs (dense included) and 0.44 h of benchmarks, 2.55 h in all.
+  * Card 1: 1.30 h, the wall time of the nine LLM runs, counted in full.
+  * Counted instead for the whole time my controller server was up during the runs (18:47–21:09, 2.4 h), the total
+    would be 4.9 h.
+  * The plan estimated 5.8 h (central) and 7.9 h (upper). The driver took 2 h 36 min end to end.
+
+## 6. The extra arm D: round-robin allocation under the gate ⟨runs⟩
+
+D is in no comparison. It is reported on its own, next to B, which has the same controller and gate but
+threshold-aware allocation. Values are means over seeds, with the range in brackets.
+
+| arm | MLP sparsity % | largest loss | MMLU questions | accept / reject | questions per accept | questions per reject |
+|---|---|---|---|---|---|---|
+| B: threshold-aware | 1.22 [0.86–1.56] | 2.14 [1.59–3.16] | 33,407 | 19 / 11 | 3,808 | 2,534 |
+| D: round-robin | 1.46 [0.93–2.23] | 2.04 [0.64–3.49] | 33,012 | 25 / 5 | 3,054 | 4,537 |
+
+* **Only in seed 0 did B and D see the same trial.** There the LLM made the same first two proposals in both arms. The
+  second, `L1 +0.05, L0 +0.05`, was rejected by both:
+  * threshold-aware allocation needed 3,103 questions;
+  * round-robin needed 4,861.
+
+  In the pilot, the one rejected trial the two arms shared cost 3,061 against 4,861.
+* **After that, and from the first proposal in seeds 1 and 2, the proposals differed,** so the totals mix allocation
+  with different proposals. For example, in D's seed 1 the LLM kept to L17 and L18, and those steps were accepted
+  cheaply (1,300–2,600 questions each).
+* **Validity:** every one of D's 30 replies was valid, with 9–11 s of controller time per run.
+
+## 7. Speed and memory ⟨bench⟩
+
+* **How it was measured.** `live-bench` ran unchanged, once per seed (plan A8), on card 0 after all runs. The
+  controller model was unloaded first, and the server reported no model loaded.
+  * Settings: prompt 512 tokens, 128 generated tokens, batch 1, 5 warm-ups and 20 interleaved rounds.
+  * bf16 with SDPA attention, torch 2.11.0+cu128, on an RTX PRO 6000 Blackwell Max-Q.
+* **Each session** holds dense and that seed's five final checkpoints, with the pruned channels physically removed.
+  Ratios are pruned over dense, with the tool's bootstrap 95 % interval and verdict.
+* **The seed 0 session is marked noisy:** its dense decode spread (IQR) was 10.5 % of the median, over the plan's
+  10 % mark.
+
+| session | seed | dense prefill ms | dense decode ms/token | dense decode IQR / median | dense peak GiB |
+|---|---|---|---|---|---|
+| `bench-20261207-211821` | 0 | 30.4 | 25.87 | 10.5 % (noisy) | 3.41 |
+| `bench-20261207-212730` | 1 | 32.4 | 26.10 | 6.4 % | 3.41 |
+| `bench-20261207-213551` | 2 | 29.0 | 23.56 | 2.1 % | 3.41 |
+
+| arm | seed | parameters removed | prefill ratio [95 %] | prefill verdict | decode ratio [95 %] | decode verdict | peak GiB |
+|---|---|---|---|---|---|---|---|
+| A `llm_ppl` | 0 | 1.84 % | 0.985 [0.975, 1.082] | inconclusive | 1.013 [0.939, 1.036] | inconclusive | 3.35 |
+| A `llm_ppl` | 1 | 2.27 % | 0.929 [0.855, 1.091] | inconclusive | 0.995 [0.971, 1.074] | inconclusive | 3.34 |
+| A `llm_ppl` | 2 | 2.00 % | 0.997 [0.959, 1.038] | inconclusive | 1.004 [0.992, 1.012] | inconclusive | 3.34 |
+| B `llm_cap` | 0 | 0.53 % | 0.987 [0.954, 1.015] | inconclusive | 0.969 [0.938, 1.051] | inconclusive | 3.39 |
+| B `llm_cap` | 1 | 0.97 % | 0.925 [0.885, 0.996] | faster | 1.014 [0.948, 1.054] | inconclusive | 3.38 |
+| B `llm_cap` | 2 | 0.76 % | 1.003 [0.974, 1.019] | inconclusive | 0.997 [0.985, 1.006] | inconclusive | 3.38 |
+| E `greedy_ppl` | 0 | 14.08 % | 0.958 [0.934, 1.011] | inconclusive | 0.979 [0.960, 1.004] | inconclusive | 3.01 |
+| E `greedy_ppl` | 1 | 14.23 % | 0.956 [0.934, 1.044] | inconclusive | 0.988 [0.974, 1.017] | inconclusive | 3.01 |
+| E `greedy_ppl` | 2 | 14.23 % | 0.992 [0.979, 1.025] | inconclusive | 0.998 [0.987, 1.005] | inconclusive | 3.01 |
+| C `greedy_cap` | 0 | 2.34 % | 0.973 [0.951, 1.042] | inconclusive | 0.997 [0.913, 1.033] | inconclusive | 3.33 |
+| C `greedy_cap` | 1 | 2.10 % | 0.982 [0.864, 1.050] | inconclusive | 1.007 [0.978, 1.056] | inconclusive | 3.34 |
+| C `greedy_cap` | 2 | 2.82 % | 0.985 [0.964, 1.000] | faster | 0.984 [0.974, 0.994] | faster | 3.32 |
+| D `llm_cap_rr` | 0 | 0.76 % | 1.011 [0.964, 1.046] | inconclusive | 0.974 [0.957, 1.045] | inconclusive | 3.38 |
+| D `llm_cap_rr` | 1 | 1.39 % | 0.996 [0.911, 1.084] | inconclusive | 0.998 [0.939, 1.068] | inconclusive | 3.36 |
+| D `llm_cap_rr` | 2 | 0.57 % | 1.003 [0.989, 1.065] | inconclusive | 0.992 [0.981, 1.007] | inconclusive | 3.39 |
+
+* **No arm was consistently faster.** Of the 30 ratios (15 checkpoints, prefill and decode), 27 are inconclusive and
+  3 read "faster":
+  * B's prefill in seed 1: 0.925 [0.885, 0.996];
+  * C's prefill and decode in seed 2: 0.985 and 0.984, with intervals that end at 1.000 and 0.994.
+
+  None of them repeats in another seed. With 30 intervals, a few at the edge are what chance alone would give.
+* **Even E showed no measurable change,** although it removed 14 % of all parameters (20 % of the MLP channels): ratios
+  0.956–0.998, all inconclusive.
+  * My reading, not tested: at batch 1, decoding this 1.7B model is bound by per-step overhead, not by reading
+    weights. At the card's nominal memory bandwidth, reading 3.4 GB of weights takes about 2 ms against the measured
+    23.6–26.1 ms per token, so removing weights barely moves the time.
+* **Peak memory:** dense 3.41 GiB; E 3.01 GiB (−0.40 GiB, −12 %); the other arms 3.32–3.39 GiB.
+
+## 8. Checks
+
+* **Commit:** every run and the analysis used commit `ab535b4` on a clean tree. Each run recorded its commit and
+  dirty flag.
+* **No failures:**
+  * every run finished in one process attempt, with no restarts and no GPU time lost;
+  * the controller server stayed up the whole time. It reloaded the model after idle spells of over 5 minutes
+    (audits and heuristic runs), as Ollama does by default, and no request failed.
+* **Rollbacks and parents:** every rollback restored the parent mask, and every parent digest matched.
+* **Dense reproduced the pilot exactly:** MMLU 0.6039, FreebaseQA 0.2087, WikiText-2 16.717.
+* **Heuristic + gate, seed 0, reproduced the pilot's arm C exactly:** 3.72 %, STEM +5.18, 29,927 questions, 4
+  accepts and 6 rejects. Same code, same seed, and the heuristic never came near either target.
+* **The LLM arms are not comparable with the pilot run for run.** The prompt now states a 20 % target instead of 10 %,
+  and the Ollama version changed.
+
+## 9. Deviations from the plan
+
+* **None in the runs or the analysis.** Every run, comparison and benchmark session followed the plan.
+* **One detail of A8.** The plan said no other process would be on card 0 during the benchmarks. Samsung Magician, a
+  desktop app, holds a graphics context on card 0, as it did before the first run (card 0 showed 157 MiB in use with
+  nothing of mine on it). It was not stopped.
+
+## 10. Limits
+
+* **Development model, inspected held-out data, one model, three seeds.** Nothing here is a confirmatory result.
+* **The 10-proposal limit binds.** Three of the four 2 × 2 arms stopped at the limit, far short of 20 %. So the matched
+  search budget compares where each arm got in 10 proposals, not loss at matched sparsity.
+* **The gate's limit holds on the pruning-time pool (0-shot), not on held-out data (5-shot).** Held-out, the largest
+  loss exceeded 3 points:
+  * in C in all three seeds (STEM, 4.8–5.6);
+  * in B in seed 1 (Other, 3.2);
+  * in D in seed 2 (STEM, 3.5, at 0.93 % sparsity).
+
+  This is the pool-to-held-out gap the gap diagnostic described.
+* **One LLM, one prompt.** A different model or prompt could take larger steps.
+* **GPU hours count card 1 in full** for every LLM run, although the controller was busy about 1 s per proposal.
+
+## What this says about the proposal's question
+
+Only the heuristic controller with the perplexity rule reached the 20 % target, and it lost about 35 points in its
+worst MMLU category. The capability gate and the LLM controller each kept that loss to 1.6–6.2 points, but only by
+stopping at 0.9–4.5 % sparsity, so these runs cannot separate either contribution from simply pruning less. The gate
+refused steps because it measured capability loss; the LLM chose small steps on its own, even when its feedback told
+it to prune more.

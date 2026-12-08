@@ -450,11 +450,52 @@ def _study3(root: Path, folder: str) -> list[str]:
     return out
 
 
+def _proposal_compare_a(root: Path, folder: str) -> list[str]:
+    A = _opt(root / folder / "analysis.json")
+    out = ["EXPLORATORY (Qwen3-1.7B, the development model, held-out data inspected before; description only)"]
+    if A:
+        arms = list(A["arms"]) + list(A.get("extra_arms") or [])
+        for m in arms:
+            rs = sorted((r for r in A["runs"] if r["method"] == m and r.get("audited")), key=lambda r: r["seed"])
+            if rs:
+                out.append(f"{m}: " + "; ".join(
+                    f"seed {r['seed']} MLP sparsity {100 * r['achieved_sparsity']:.2f} %, held-out largest loss "
+                    f"{r['worst_loss']:+.2f} ({r['worst_category']}), {r['questions']:,} questions, {r['stop_reason']}"
+                    for r in rs))
+        for name, c in A["comparisons"].items():
+            w, s = c["worst_loss_over_seeds"], c["sparsity_over_seeds"]
+            if w["mean"] is not None:
+                out.append(f"{name} ({c['a']} - {c['b']}): largest loss {w['mean']:+.2f} points"
+                           + (f" [t95 {w['lo']:+.2f}, {w['hi']:+.2f}]" if w["lo"] is not None else "")
+                           + f", sparsity {100 * s['mean']:+.2f} points")
+        out.append(f"run GPU hours {A['gpu_hours']['total']:.2f} of {A['gpu_hours']['budget']:.0f} "
+                   f"(worker card {A['gpu_hours']['worker_card']:.2f}, controller card {A['gpu_hours']['controller_card_reserved']:.2f}; "
+                   f"the live-bench sessions are added in docs/fourway_report.md)")
+    return out
+
+
+def _proposal_compare_b(root: Path, folder: str) -> list[str]:
+    A = _opt(root / folder / "analysis.json")
+    out = ["EXPLORATORY (no model run; stored per-item outcomes of Study 2 and paper A; description only)"]
+    if A:
+        lab = A["labels"]
+        out.append(f"{A['checkpoints']} checkpoints: SAFE {lab['SAFE']}, BORDERLINE {lab['BORDERLINE']}, HARMFUL "
+                   f"{lab['HARMFUL']}; {A['replay_seeds']} replay seeds")
+        b = max(A["budgets"])
+        for pol in A["policies"]:
+            s = A["results"]["all"][f"{pol}@{b}"]
+            out.append(f"{pol} at {b:,}: {s['questions']['mean']:.0f} questions, accepted {100 * s['accepted']['mean']:.1f} %, "
+                       f"undecided {100 * s['undecided']['mean']:.1f} %, false accepts {100 * s['false_accept_rate']['mean']:.1f} % "
+                       f"of HARMFUL, false rejects {100 * s['false_reject_rate']['mean']:.1f} % of SAFE")
+    return out
+
+
 EXTRACTORS = {"allocation": _allocation, "study2": _study2, "nm_ladder": _nm_ladder, "nm_generation": _nm_generation,
               "study2_generation": _study2_generation, "study3": _study3, "confirmatory": _confirmatory, "confirmatory_study": _confirmatory_study, "exploratory": _exploratory, "bound_dev": _bound_dev, "compensation": _compensation, "unstructured": _unstructured, "kl_probe_smoke": _kl_probe_smoke, "population_regate": _population_regate, "pool_signals": _pool_signals, "screen_confirm": _screen_confirm,
               "matched_signals": _matched_signals, "matched_signals_ordinary": _matched_signals_ordinary, "search_runs": _search_runs, "ranked_run": _ranked_run, "boundary": _boundary, "compare": _compare,
               "ranker": _ranker, "fixed_state": _fixed_state, "gap": _gap, "adaptive_replay": _adaptive_replay,
-              "gate_design": _gate_design}
+              "gate_design": _gate_design,
+              "proposal_compare_a": _proposal_compare_a, "proposal_compare_b": _proposal_compare_b}
 
 
 # ============================================================================ the index
