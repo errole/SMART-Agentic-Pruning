@@ -93,6 +93,7 @@ def make_handler(state: State):
                     "layer_decisions": [{"layer": n, "additional_sparsity": 0.1} for n in picks],
                 })
             out = {"choices": [{"message": {"role": "assistant", "content": content}}],
+                   "model": f"served/{body.get('model', '')}",  # the id the server reports, as real APIs do
                    "usage": {"prompt_tokens": len(user) // 4, "completion_tokens": len(content) // 4}}
             data = json.dumps(out).encode()
             self.send_response(200)

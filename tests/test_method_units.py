@@ -170,6 +170,7 @@ def test_llm_controller_retries_repairs_and_replays(tmp_path):
         user = "name | share | z_sens | z_grad | sparsity\nL0.q_proj | 0.1000 | -1.00 | -1.00 | 0.000"
         parsed, meta = c.propose(1, "system", user)
         assert parsed["layer_decisions"][0]["layer"] == "L0.q_proj" and not meta["replayed"]
+        assert meta["served_model"] == f"served/{meta['model']}"  # the model id the server reported is recorded
         calls = state.calls
         parsed2, meta2 = c.propose(1, "system", user)  # resume: replayed from cache, no new call
         assert meta2["replayed"] and parsed2 == parsed and state.calls == calls

@@ -226,7 +226,8 @@ class Search:
         for u in usages:
             b["controller_tokens_in"] += int(u.get("prompt_tokens", u.get("input_tokens", 0)) or 0)
             b["controller_tokens_out"] += int(u.get("completion_tokens", u.get("output_tokens", 0)) or 0)
-        return parsed, {"source": "llm", **{k: meta[k] for k in ("endpoint", "model", "replayed") if k in meta}}
+        return parsed, {"source": "llm", **{k: meta[k] for k in ("endpoint", "model", "served_model", "replayed", "usage")
+                                            if k in meta}}
 
     # ------------------------------------------------------------------ evaluation pieces
     def _ppl(self, cand_id: str) -> float:

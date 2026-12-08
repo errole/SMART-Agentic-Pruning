@@ -47,6 +47,19 @@ def _target(cfg: dict) -> float:
     return float(cfg["matrix"]["targets"][0])
 
 
+def source_root(cfg: dict) -> Path:
+    """Where arm E and dense live (``fourway_matched.source_runs_dir``; default: experiment.runs_dir)."""
+    M = _M(cfg)
+    return resolve_path(cfg, M["source_runs_dir"]) if M.get("source_runs_dir") else runs_dir(cfg)
+
+
+def arms_root(cfg: dict) -> Path:
+    """Where the matched arms and the reproduction-check arm live (``fourway_matched.arms_runs_dir``; default:
+    experiment.runs_dir)."""
+    M = _M(cfg)
+    return resolve_path(cfg, M["arms_runs_dir"]) if M.get("arms_runs_dir") else runs_dir(cfg)
+
+
 # ============================================================================ select
 def accepted_chain(rd: Path) -> list[dict]:
     """The run's accepted states in order (the last journal record of each iteration counts)."""
@@ -83,7 +96,7 @@ def _state_name(seed: int, a: dict | None) -> str:
 
 def select(cfg: dict) -> Path:
     M = _M(cfg)
-    root, tgt, src = runs_dir(cfg), _target(cfg), M["source_arm"]
+    root, aroot, tgt, src = source_root(cfg), arms_root(cfg), _target(cfg), M["source_arm"]
     out = out_dir(cfg)
     out.mkdir(parents=True, exist_ok=True)
     states: dict[str, dict] = {}
@@ -97,7 +110,7 @@ def select(cfg: dict) -> Path:
             raise RuntimeError(f"{rd.name}: the journal's last accepted state is not the run's final state")
         entry = {"seed": s, "source_run": rd.name, "chain": chain, "arms": {}}
         for arm in M["matched_arms"]:
-            ad = root / run_id(arm, tgt, s)
+            ad = aroot / run_id(arm, tgt, s)
             rho = float(read_json(ad / "final" / "summary.json")["achieved_sparsity"])
             m = match(chain, rho)
             names = {"nearest": _state_name(s, m["nearest"]), "lower": _state_name(s, m["lower"]),
@@ -120,7 +133,8 @@ def select(cfg: dict) -> Path:
         st["primary"] = any(r.endswith(":nearest") for r in st["roles"])
     order = sorted(states, key=lambda n: (not states[n]["primary"], states[n]["seed"], states[n]["iteration"]))
     sel = {"label": M["label"], "meta": _meta(), "source_arm": src, "matched_arms": list(M["matched_arms"]),
-           "seeds": seeds, "states": states, "score_order": order}
+           "source_runs_dir": str(root), "arms_runs_dir": str(aroot), "seeds": seeds, "states": states,
+           "score_order": order}
     atomic_write_json(out / "selection.json", sel)
     return out / "selection.json"
 
@@ -140,7 +154,7 @@ def score(cfg: dict) -> Path:
     sd = od / "scores"
     sd.mkdir(parents=True, exist_ok=True)
     sel = read_json(od / "selection.json")
-    root, tgt = runs_dir(cfg), _target(cfg)
+    root, aroot, tgt = source_root(cfg), arms_root(cfg), _target(cfg)
     rc = run_config(cfg, M["source_arm"], tgt, int(M["seeds"][0]))
     fe = rc["final_eval"]
     shots, max_len = int(fe.get("mmlu_shots", 5)), int(fe.get("max_seq_len", 4096))
@@ -194,7 +208,7 @@ def score(cfg: dict) -> Path:
         restore_dense()
         n = int(ck["dense_items"])
         d = score_rows(rows[:n])
-        ad = root / run_id(ck["arm"], tgt, int(ck["seed"]))
+        ad = aroot / run_id(ck["arm"], tgt, int(ck["seed"]))
         sid = final_state_id(ad)
         mp = ad / "masks" / f"{sid}.safetensors"
         info = apply_mask(mp, mp.with_suffix(".sha256").read_text(encoding="utf-8").strip(),
@@ -219,15 +233,29 @@ def score(cfg: dict) -> Path:
         jobs.append(("dense", None))
         for e in sel["seeds"]:
             for arm, a in e["arms"].items():
-                ad = root / a["run"]
+                ad = aroot / a["run"]
                 mp = ad / "masks" / f"{a['state_id']}.safetensors"
                 jobs.append((f"final_{arm}_s{e['seed']}", {"mask": str(mp), "rho": a["rho"], "primary": True,
                              "mask_sha256_recorded": mp.with_suffix(".sha256").read_text(encoding="utf-8").strip()}))
     limit = 3600.0 * float(M["gpu_hours_budget"])
+    procedure = {"shots": shots, "max_seq_len": max_len, "max_batch_tokens": budget, "chunk_size": chunk,
+                 "representation": "masked weights (dense * mask)", "batch_store": "empty, as the audits'"}
+    reuse = resolve_path(cfg, M["reuse_scores_from"]) if M.get("reuse_scores_from") else None
+    reuse_ok = False
+    if reuse is not None and (reuse.parent / "score_record.json").exists():
+        rr = read_json(reuse.parent / "score_record.json")
+        reuse_ok = bool(rr.get("reproduced")) and rr.get("procedure") == procedure
     per = []
     for name, st in jobs:
         if (sd / f"{name}.json").exists():
             continue
+        if reuse_ok and st is not None and (reuse / f"{name}.json").exists():
+            old = read_json(reuse / f"{name}.json")
+            if old.get("mask_sha256") == st["mask_sha256_recorded"] and "per_question" in old:
+                log.info("reusing %s from %s (same mask, same procedure)", name, reuse)
+                write(name, {**old, "seconds": 0.0, "reused_from": str(reuse / f"{name}.json"),
+                             "original_seconds": old.get("seconds")})
+                continue
         if st is not None and not st.get("primary", True) and per and spent() + sum(per) / len(per) > limit:
             log.warning("skipping secondary state %s: the 1-hour budget would be exceeded", name)
             write(name, {"skipped": "budget", "seconds": 0.0})
@@ -246,9 +274,8 @@ def score(cfg: dict) -> Path:
                      "n": len(res), "seconds": sec})
     restore_dense()
     rec = {"meta": _meta(), "device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
-           "procedure": {"shots": shots, "max_seq_len": max_len, "max_batch_tokens": budget, "chunk_size": chunk,
-                         "representation": "masked weights (dense * mask)", "batch_store": "empty, as the audits'"},
-           "reproduced": reproduced, "gpu_seconds": spent()}
+           "procedure": procedure, "reproduced": reproduced, "gpu_seconds": spent(),
+           "reused": sorted(p.stem for p in sd.glob("*.json") if "reused_from" in read_json(p))}
     atomic_write_json(od / "score_record.json", rec)
     return od / "score_record.json"
 
@@ -259,7 +286,7 @@ def analyze(cfg: dict, rows: list[dict] | None = None) -> Path:
     od = out_dir(cfg)
     sd = od / "scores"
     sel = read_json(od / "selection.json")
-    root = runs_dir(cfg)
+    root, aroot = source_root(cfg), arms_root(cfg)
     rows = rows if rows is not None else final_rows(cfg)
     chk = read_json(sd / "_check.json")
     reproduced = chk["dense_agree"] == chk["dense_items"] and chk["arm_agree"] == chk["arm_items"]
@@ -268,7 +295,7 @@ def analyze(cfg: dict, rows: list[dict] | None = None) -> Path:
     B = M["bootstrap"]
 
     def arm_pq(arm: str, seed: int, run: str) -> dict:
-        return read_json(root / run / "final" / "mmlu.json")["per_question"] if reproduced \
+        return read_json(aroot / run / "final" / "mmlu.json")["per_question"] if reproduced \
             else read_json(sd / f"final_{arm}_s{seed}.json")["per_question"]
 
     def state(name: str | None) -> dict | None:
