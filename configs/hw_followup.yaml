@@ -1,0 +1,66 @@
+# Hardware follow-up for a teammate's A100 comparison (EXPLORATORY; docs/hw_followup_plan.md). Nothing here is
+# certified and no recorded result changes. Outputs go to ~/cap-prune-runs/hw-followup only; every other file is read
+# only. No sealed/ folder is opened and fqa_dev.jsonl is never read. Card 0 only (card 1 drives the display).
+#
+#   python -m capprune.hw_followup check      --config configs/hw_followup.yaml   # (CPU) every pinned value below
+#   python -m capprune.hw_followup masks      --config configs/hw_followup.yaml   # (GPU 0) Task A
+#   python -m capprune.hw_followup verify-cli --config configs/hw_followup.yaml   # (GPU 0) Task A: verify_mask.py alone
+#   python -m capprune.hw_followup bench      --config configs/hw_followup.yaml   # (GPU 0) Task B
+#   python -m capprune.hw_followup fqa        --config configs/hw_followup.yaml   # (GPU 0) Task C
+#   python -m capprune.hw_followup tables     --config configs/hw_followup.yaml   # (CPU) the report's tables
+#
+# GPU phases run with CUDA_DEVICE_ORDER=PCI_BUS_ID and CUDA_VISIBLE_DEVICES=0 and refuse while nvidia-smi shows any
+# other process on card 0.
+extends: study2_generation.yaml  # Study 2's models, calibration, freeze list and pruning rule; FreebaseQA DEV settings
+
+hw_followup:
+  out_dir: ~/cap-prune-runs/hw-followup
+  plan_file: ../docs/hw_followup_plan.md
+  card: 0
+  verify_mask_script: ../scripts/hw_followup/verify_mask.py   # copied byte for byte to <out_dir>/masks/
+  masks:                         # Task A
+    model: qwen3-8b
+    seed: 0
+    levels:                      # = study2/confirm/qwen3-8b/runs/seed0/<level>/result.json mask_hash (and the freeze list)
+      s25.0: 370326c56f0af7c5e0eb7356829af9984ef9a0377d83e9e2f05c5bb4764809a3
+      s27.5: 406611c7f7b864031adb6bb56ed92599afcc2c1157696ec69c2aee339f70dfd9
+      s30.0: 302ec13b5fa85a07228256cf3a1ef3b2a73cc23304f5b099600cb1e6687a8f30
+      s32.5: 6818de7443f55527503fa052301aa406a10fc0e82204ac195b6e8a0bded829b3
+      s35.0: 86f8327f4561a96c9b1aae8323e525e8e347af51372854c181e1b8dc63ca25b7
+    digest_level: s30.0          # its masked-weight digest is compared with verify_mask.py run alone
+    calibration_sha256:          # study2/<model>/calibration/calibration.json (= the freeze list)
+      qwen3-8b: 33271c075446fdddd9298ed6a5c5f89801ca28015aa40f58b24963554032217d
+      qwen3-4b: 98c04adf8b72c2d557d0b21b250183319a4e63bef31ab2a52004638c14a6e956
+    check_4b: {model: qwen3-4b, level: s05.0, mask_hash: b59d6e032ec072f58337b9d352d20b7c234bdba8ccd802911511adf9f7b1de04}
+  partd:                         # Tasks B and C: Part D step 18 (8.99 % of all parameters)
+    config: configs/allocation_partd_qwen3_8b.yaml
+    step: 18
+    mask_sha256: 101eae64ea2430b51a0eb693bc528c5542957d93660326fe956cd0b36754ee37   # reference_order.json and the sidecar
+    mask_hash: 3dcebdb17044932b2591                                                  # the journal's trial_mask_hash
+    journal_sha256: 3d2f6ad2262898df749d5bb3e5855e16ab0be46c4dafc8d223ee7b4122934ee0
+    params_removed: 736100352
+    total_parameters: 8190735360
+    materialized_parameters: 7454635008          # 8,190,735,360 - 736,100,352
+  logits_check:                  # materialized step 18 against the masked (zeroed, full-width) model: plan section 4
+    prompts:
+      - "The capital of France is Paris. The capital of Japan is Tokyo. The capital of Canada is"
+      - "Photosynthesis is the process by which green plants use sunlight, water and carbon dioxide to produce"
+      - "def fibonacci(n):\n    if n < 2:\n        return n\n    return fibonacci(n - 1) +"
+    rel_l2_max: 0.05             # per prompt, over all positions: ||L_mat - L_mask|| / ||L_mask||
+    top1_agreement_min: 0.95     # pooled over every position of the three prompts
+  bench:                         # Task B: live_bench's workload and measurement functions
+    batch_size: 1
+    prompt_len: 512
+    gen_tokens: 128
+    warmup: 5
+    rounds: 20
+    bootstrap: 2000
+    bootstrap_seed: 0
+    faster_below: 1.0            # "faster": upper end of the 95 % CI of the median pruned/dense ratio < 1
+    target_at_most: 0.95         # "meets the 5 % target": that upper end <= 0.95
+    first_rounds: 4              # descriptive only: the median of the first 4 rounds (A100 comparison)
+  fqa:                           # Task C: study2_generation's scorer and settings (study2_generation.fqa above)
+    dense_record: ~/cap-prune-runs/study2-generation/qwen3-8b/dense_fqa.json
+    dense_record_sha256: 6f5bc85f34ed93382181fcd4627d2fca947a2851da373dfc7ed401155e2f59b9
+    bootstrap: 10000
+    bootstrap_seed: 0
