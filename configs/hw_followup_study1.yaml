@@ -1,0 +1,25 @@
+# FreebaseQA for Study 1's certified checkpoints (EXPLORATORY, descriptive; docs/hw_followup_report.md, second
+# addendum). Study 1 = the confirmatory study (docs/confirmatory_report.md). Every Study 1 record is read only; new
+# outputs go to ~/cap-prune-runs/hw-followup/study1/. The confirmation results are read from batches/; no sealed/ path
+# is opened; fqa_dev.jsonl is never read. Card 0 only.
+#
+#   python -m capprune.hw_followup_study1 check  --config configs/hw_followup_study1.yaml   # (CPU)
+#   python -m capprune.hw_followup_study1 run    --config configs/hw_followup_study1.yaml   # (GPU 0)
+#   python -m capprune.hw_followup_study1 format --config configs/hw_followup_study1.yaml   # (CPU)
+extends: hw_followup_extra.yaml  # the card, the logits check, Task C's scorer settings, bootstrap and DEV split
+
+hw_followup_study1:
+  out_subdir: study1
+  study_json: ~/cap-prune-runs/confirmatory/study/study.json   # its primary endpoint must equal each run's record
+  expected_runs: 18              # 2 models x 3 seeds x 3 arms
+  sample: 25                     # lost items listed per certified checkpoint
+  seed: 0
+  models:
+    smollm3-3b:
+      config: configs/confirmatory_smollm3.yaml      # HuggingFaceTB/SmolLM3-3B-Base @ d78a42f7...
+      root: ~/cap-prune-runs/confirmatory/smollm3-3b
+      batches: [pilot, main]     # seed 0 ran as the pilot batch
+    granite-3.3-2b:
+      config: configs/confirmatory_granite.yaml      # ibm-granite/granite-3.3-2b-base @ c15dc681...
+      root: ~/cap-prune-runs/confirmatory/granite-3.3-2b
+      batches: [main]
