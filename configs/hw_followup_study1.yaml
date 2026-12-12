@@ -12,6 +12,7 @@ hw_followup_study1:
   out_subdir: study1
   study_json: ~/cap-prune-runs/confirmatory/study/study.json   # its primary endpoint must equal each run's record
   expected_runs: 18              # 2 models x 3 seeds x 3 arms
+  fallback: {float32_rel_l2_max: 1.0e-3}   # the user's condition for the float32 diagnosis (2026-12-11)
   sample: 25                     # lost items listed per certified checkpoint
   seed: 0
   models:

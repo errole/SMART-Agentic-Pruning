@@ -308,6 +308,147 @@ def run(cfg: dict) -> Path:
     return od / "results.json"
 
 
+# ============================================================================ diagnose (GPU): one checkpoint's logits
+def _account_study1(cfg: dict, phase: str, t0: float, ok: bool, **extra) -> None:
+    p = out_dir(cfg) / "gpu_time.jsonl"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"phase": phase, "card": int(hw._H(cfg)["card"]), "started": t0, "seconds": time.time() - t0,
+                             "finished_ok": ok, "commit": hw.process_git()["commit"], **extra}) + "\n")
+
+
+def checkpoint_logits(model, mc: dict, mask_file: str, ids: list) -> dict:
+    """Dense, masked (dense weights x the channel mask, full width) and materialized logits of one checkpoint, in the
+    model's own dtype, as float32 on the CPU. The model's dense weights are restored afterwards."""
+    import torch
+
+    from .model import build_units
+    from .pruning.masks import DenseStore, PruneState
+    from .pruning.materialize import materialize
+
+    units = build_units(model, "structured", [])
+    st = PruneState(units, "structured")
+    st.load(mask_file)
+    mat, _ = materialize(model, st, mc)
+    n_mat = int(sum(p.numel() for p in mat.parameters()))
+
+    def logits(m):
+        with torch.no_grad():
+            return [m(input_ids=x, use_cache=False).logits[0].float().cpu() for x in ids]
+
+    ld = logits(model)
+    store = DenseStore(units)
+    st.apply(store)
+    lm = logits(model)
+    lt = logits(mat)
+    PruneState(units, "structured").apply(store)  # every channel kept: the dense weights back
+    del store, mat
+    gc.collect()
+    torch.cuda.empty_cache()
+    return {"dense": ld, "masked": lm, "materialized": lt, "materialized_parameters": n_mat,
+            "dtype": str(next(model.parameters()).dtype)}
+
+
+def flips(lm: list, lt: list, tok) -> list[dict]:
+    """Positions where the masked and the materialized model disagree on the top-1 token, with both models' top-2
+    margins and the margin between the two competing tokens."""
+    out = []
+    for i, (a, b) in enumerate(zip(lm, lt)):
+        for p in (a.argmax(-1) != b.argmax(-1)).nonzero().flatten().tolist():
+            va, ia = a[p].topk(2)
+            vb, ib = b[p].topk(2)
+            ta, tb = int(ia[0]), int(ib[0])
+            out.append({"prompt": i, "position": p, "masked_top1": tok.decode([ta]), "materialized_top1": tok.decode([tb]),
+                        "masked_top2_margin": float(va[0] - va[1]), "materialized_top2_margin": float(vb[0] - vb[1]),
+                        "masked_margin_between_competitors": float(a[p, ta] - a[p, tb]),
+                        "materialized_margin_between_competitors": float(b[p, tb] - b[p, ta]),
+                        "max_abs_diff_at_position": float((b[p] - a[p]).abs().max())})
+    return out
+
+
+def float32_check(model, mc: dict, mask_file: str, ids: list) -> dict:
+    """The logits check with both models in float32: a float32 copy of the dense model (bf16 -> fp32 is exact), masked
+    and materialized from it."""
+    import copy
+
+    import torch
+
+    m32 = copy.deepcopy(model).float()
+    r = checkpoint_logits(m32, mc, mask_file, ids)
+    del m32
+    gc.collect()
+    torch.cuda.empty_cache()
+    rows = [hw.logit_metrics(a, b) for a, b in zip(r["masked"], r["materialized"])]
+    pos = sum(x["positions"] for x in rows)
+    return {"dtype": r["dtype"], "prompts": rows, "rel_l2": [x["rel_l2"] for x in rows],
+            "top1_agreement": sum(x["top1_agree"] for x in rows) / pos, "top1_agree": sum(x["top1_agree"] for x in rows),
+            "positions": pos, "masked_vs_dense_rel_l2": [hw.logit_metrics(a, b)["rel_l2"] for a, b in zip(r["dense"], r["masked"])],
+            "materialized_parameters": r["materialized_parameters"]}
+
+
+STOPPED_RUN = {"mask_hash": "d4e8a03092a69a701eb3", "top1_agree": 69, "positions": 73,
+               "rel_l2": [0.01104423776268959, 0.018563680350780487, 0.01620008610188961],
+               "max_abs": [0.5, 0.515625, 0.625], "source": "study1/run.log (launch 1, stopped)"}
+
+
+def diagnose(cfg: dict, model_key: str, mask_hash: str) -> Path:
+    import torch
+
+    from . import unstructured_feasibility as uf
+    from .model import build_units, load_model, load_tokenizer
+    from .pruning.reload import fingerprint
+
+    S = _S(cfg)
+    code = hx._require_clean_pushed()
+    st0 = hw.guard(cfg)
+    t_start = time.time()
+    ok = False
+    try:
+        g = distinct(runs(cfg))
+        c0 = g[(model_key, mask_hash)][0]["certified"]
+        mc = load_config(str(REPO / S["models"][model_key]["config"]))
+        files = uf.verify_model_files({"model": mc["model"], "model_files": mc["confirmatory"]["model_files"]})
+        if sha256_file(c0["mask_file"]) != c0["mask_sha256"]:
+            raise SystemExit("the mask file changed")
+        model = load_model(mc)
+        tok = load_tokenizer(mc)
+        dev = next(model.parameters()).device
+        prompts = hw._H(cfg)["logits_check"]["prompts"]
+        ids = [tok(p, add_special_tokens=False, return_tensors="pt")["input_ids"].to(dev) for p in prompts]
+        fp0 = fingerprint(build_units(model, "structured", []))
+        bf = checkpoint_logits(model, mc, c0["mask_file"], ids)
+        restored = fingerprint(build_units(model, "structured", [])) == fp0
+        rows = [hw.logit_metrics(a, b) for a, b in zip(bf["masked"], bf["materialized"])]
+        pos = sum(x["positions"] for x in rows)
+        fl = flips(bf["masked"], bf["materialized"], tok)
+        largest = max(x["max_abs"] for x in rows)
+        f32 = float32_check(model, mc, c0["mask_file"], ids)
+        cond1 = all(x <= float(S["fallback"]["float32_rel_l2_max"]) for x in f32["rel_l2"])
+        cond2 = all(max(f["masked_top2_margin"], f["materialized_top2_margin"]) < largest for f in fl)
+        res = {"label": LABEL, "code": code, "model": model_key, "mask_hash": mask_hash, "mask_file": c0["mask_file"],
+               "runs": [r["run_id"] for r in g[(model_key, mask_hash)]], "pin": mc["model"], "weights": files,
+               "prompts": prompts, "tokens": [int(x.shape[1]) for x in ids],
+               "bf16": {"dtype": bf["dtype"], "prompts": rows, "top1_agree": sum(x["top1_agree"] for x in rows), "positions": pos,
+                        "top1_agreement": sum(x["top1_agree"] for x in rows) / pos, "rel_l2": [x["rel_l2"] for x in rows],
+                        "largest_abs_diff_all_positions": largest, "flips": fl, "dense_restored": restored,
+                        "materialized_parameters": bf["materialized_parameters"],
+                        "reproduces_stopped_run": (sum(x["top1_agree"] for x in rows) == STOPPED_RUN["top1_agree"]
+                                                   and pos == STOPPED_RUN["positions"])},
+               "float32": f32, "stopped_run": STOPPED_RUN,
+               "conditions": {"float32_rel_l2_le": float(S["fallback"]["float32_rel_l2_max"]),
+                              "float32_rel_l2_ok": cond1,
+                              "every_bf16_flip_margin_below_largest_bf16_diff": cond2,
+                              "margin_rule": "both models' top-2 margins at each flip < the largest |materialized - masked| "
+                                             "bf16 logit difference over all positions",
+                              "both": cond1 and cond2},
+               "card": {"start": st0, "end": hw.card_state(int(hw._H(cfg)["card"]))}, "meta": hw._meta()}
+        atomic_write_json(out_dir(cfg) / f"diagnose_{mask_hash}.json", res)
+        ok = True
+    finally:
+        _account_study1(cfg, "diagnose", t_start, ok)
+    return out_dir(cfg) / f"diagnose_{mask_hash}.json"
+
+
 # ============================================================================ format (CPU)
 def format_check(cfg: dict) -> Path:
     from .eval.freebaseqa import normalize
@@ -380,10 +521,15 @@ def format_check(cfg: dict) -> Path:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m capprune.hw_followup_study1", description=__doc__.split("\n")[0])
-    ap.add_argument("phase", choices=["check", "run", "format"])
+    ap.add_argument("phase", choices=["check", "run", "format", "diagnose"])
     ap.add_argument("--config", default=str(REPO / "configs" / "hw_followup_study1.yaml"))
+    ap.add_argument("--model", default="granite-3.3-2b", help="diagnose: the model key")
+    ap.add_argument("--mask", default="d4e8a03092a69a701eb3", help="diagnose: the checkpoint's mask hash")
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
+    if a.phase == "diagnose":
+        print(diagnose(cfg, a.model, a.mask))
+        return 0
     print({"check": check, "run": run, "format": format_check}[a.phase](cfg))
     return 0
 

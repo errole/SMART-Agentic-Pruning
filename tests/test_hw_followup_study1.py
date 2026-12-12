@@ -43,6 +43,20 @@ def test_sealed_paths_are_refused():
     assert h1._no_sealed(Path("C:/runs/confirmatory/smollm3-3b/batches/main")).name == "main"
 
 
+def test_flips_reports_both_margins():
+    import torch
+
+    class Tok:
+        def decode(self, ids):
+            return f"t{ids[0]}"
+
+    a = [torch.tensor([[3.0, 2.9, 0.0], [5.0, 1.0, 0.0]])]
+    b = [torch.tensor([[2.95, 3.0, 0.0], [5.0, 1.0, 0.0]])]
+    f = h1.flips(a, b, Tok())
+    assert len(f) == 1 and f[0]["position"] == 0 and f[0]["masked_top1"] == "t0" and f[0]["materialized_top1"] == "t1"
+    assert f[0]["masked_top2_margin"] == pytest.approx(0.1) and f[0]["materialized_top2_margin"] == pytest.approx(0.05)
+
+
 def test_worst():
     assert h1.worst({"STEM": 0.01, "Other": 0.03, "Humanities": 0.02}) == ("Other", 0.03)
 
