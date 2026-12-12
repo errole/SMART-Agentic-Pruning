@@ -1,0 +1,16 @@
+# Follow-up checks on the hardware follow-up (EXPLORATORY, descriptive; docs/hw_followup_report.md, addendum). The
+# recorded Task B and Task C scores and every existing file stay unchanged; new outputs go to
+# ~/cap-prune-runs/hw-followup/extra/. No sealed/ folder is opened and fqa_dev.jsonl is never read. Card 0 only.
+#
+#   python -m capprune.hw_followup_extra format       --config configs/hw_followup_extra.yaml   # (CPU)
+#   python -m capprune.hw_followup_extra trajectory   --config configs/hw_followup_extra.yaml   # (GPU 0)
+#   python -m capprune.hw_followup_extra decode-bound --config configs/hw_followup_extra.yaml   # (CPU)
+extends: hw_followup.yaml        # the pins, the card, the logits check, Task C's scorer settings and bootstrap
+
+hw_followup_extra:
+  out_subdir: extra
+  format: {sample: 25, seed: 0}  # 25 lost items: ids sorted, default_rng(0).choice(n, 25, replace=False)
+  steps: [5, 10, 15]             # Part D steps scored on FreebaseQA DEV (step 18 is Task C's record)
+  bandwidth:
+    spec_gb_s: 1792
+    source: "NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition datasheet: 512-bit GDDR7, 1792 GB/s"
