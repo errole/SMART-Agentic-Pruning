@@ -508,3 +508,188 @@ Records, all under `~/cap-prune-runs/hw-followup/extra/`:
 | `trajectory/step05_fqa.json`, `step10_fqa.json`, `step15_fqa.json` | in the per-step table above |
 | `trajectory.log` | the console output |
 | `report_addendum.md` | this addendum |
+
+## Second addendum (2026-12-11): Study 1's certified checkpoints on FreebaseQA
+
+**EXPLORATORY, descriptive.** Study 1 certified MMLU only, and none of its records changed.
+* **Which study.** "Study 1" is the confirmatory study (`docs/confirmatory_report.md`): SmolLM3-3B-Base
+  (`HuggingFaceTB/SmolLM3-3B-Base` @ `d78a42f7…`) and Granite-3.3-2B-Base (`ibm-granite/granite-3.3-2b-base` @
+  `c15dc681…`).
+  * Each model has 3 seeds × 3 arms: (a) `ppl_top1`, the perplexity screen; (b) `cap_top1`, the gate; (c)
+    `cap_klprobe`, the gate plus KL probe.
+  * That makes 18 runs, each certified on 13,100 MMLU items at a 3-point limit.
+* **Rules:** no `sealed/` path was opened (the confirmation results are read from `batches/`); no `fqa_dev.jsonl`; card
+  0 only; nothing existing modified (the one slip is under "Deviations").
+* **Outputs:** `~/cap-prune-runs/hw-followup/study1/`.
+* **Code:** `capprune/hw_followup_study1.py`, `configs/hw_followup_study1.yaml` and `tests/test_hw_followup_study1.py`.
+  * `46ad1a8`: check and score, committed before the first launch.
+  * `f82f30c`: the diagnosis.
+  * `9d17694`: the fallback rule, `docs/hw_followup_study1_plan.md`.
+  * `7968270`: the ledger fix and the resume phase.
+  * Every record was written at its launch's commit on a clean tree.
+
+**What was checked for every run,** before any scoring:
+* **The certified checkpoint** is the one tested at the run's claim position in `batches/<batch>/<run>.confirm.json`.
+  It and every earlier test passed, and the next test failed.
+* **Its order file** `<run>.order.json` matches the batch's `frozen.json`.
+* **Its mask file's SHA-256** equals the order and the sidecar.
+* **Its CAP-Prune hash** equals the order, the confirmation record and the journal's accepted `trial_mask_hash`.
+* **The journal's SHA-256** equals the order's record.
+* **The parameters removed** agree across all of these and with `confirmatory/study/study.json`'s primary endpoint.
+
+**Result of the checks.** All 18 runs passed. They reduce to **8 distinct certified masks**: S1–S3 for SmolLM3, where the
+three arms certify the same checkpoint in each seed, and G1–G5 for Granite. Runs that share a hash hold byte-identical
+mask tensors.
+
+**Scoring.**
+* **Items and scorer:** the same 2,000 DEV items, with Task C's scorer and settings (5-shot greedy generation, at most
+  24 new tokens, exact match, batches of 32). No batch size changed.
+* **Inputs:** both models' data folders hold the same `fqa_final.jsonl` (`e0c42fe1…`) and `fqa_fewshot.jsonl`
+  (`c3c6e9b8…`).
+* **Dense** was scored twice per model, with identical answers.
+* **Checkpoints:** each distinct checkpoint was materialized, its parameter count checked, its logits checked, and it
+  was scored once, paired with its own dense model.
+* **Statistics:** the bootstrap is B = 10,000 with `default_rng(0)`; the standard error and one-sided Clopper–Pearson
+  bound are as in Task C.
+
+### Per run
+
+| model | seed | arm | certified step | share of all parameters removed | MMLU at the claim: worst-category estimate / upper bound (≤ 3 points) | checkpoint | FreebaseQA dense → pruned | loss (points) | lost / gained | bootstrap 95 % CI |
+|---|---|---|---|---|---|---|---|---|---|---|
+| SmolLM3-3B-Base | 0 | (a) | 3 | 1.84 % (56.6 M) | +1.50 / +2.86 (Social Sciences) | S1 | 50.20 → 50.50 % | **-0.30** | 86 / 92 | [-1.60, +1.00] |
+| SmolLM3-3B-Base | 0 | (b) | 3 | 1.84 % (56.6 M) | +1.50 / +2.86 (Social Sciences) | S1 | 50.20 → 50.50 % | **-0.30** | 86 / 92 | [-1.60, +1.00] |
+| SmolLM3-3B-Base | 0 | (c) | 3 | 1.84 % (56.6 M) | +1.50 / +2.86 (Social Sciences) | S1 | 50.20 → 50.50 % | **-0.30** | 86 / 92 | [-1.60, +1.00] |
+| SmolLM3-3B-Base | 1 | (a) | 2 | 1.23 % (37.7 M) | +1.20 / +2.55 (Social Sciences) | S2 | 50.20 → 48.70 % | **+1.50** | 52 / 22 | [+0.70, +2.35] |
+| SmolLM3-3B-Base | 1 | (b) | 2 | 1.23 % (37.7 M) | +1.20 / +2.55 (Social Sciences) | S2 | 50.20 → 48.70 % | **+1.50** | 52 / 22 | [+0.70, +2.35] |
+| SmolLM3-3B-Base | 1 | (c) | 2 | 1.23 % (37.7 M) | +1.20 / +2.55 (Social Sciences) | S2 | 50.20 → 48.70 % | **+1.50** | 52 / 22 | [+0.70, +2.35] |
+| SmolLM3-3B-Base | 2 | (a) | 4 | 2.46 % (75.5 M) | +1.40 / +2.85 (Social Sciences) | S3 | 50.20 → 47.65 % | **+2.55** | 132 / 81 | [+1.15, +3.95] |
+| SmolLM3-3B-Base | 2 | (b) | 4 | 2.46 % (75.5 M) | +1.40 / +2.85 (Social Sciences) | S3 | 50.20 → 47.65 % | **+2.55** | 132 / 81 | [+1.15, +3.95] |
+| SmolLM3-3B-Base | 2 | (c) | 4 | 2.46 % (75.5 M) | +1.40 / +2.85 (Social Sciences) | S3 | 50.20 → 47.65 % | **+2.55** | 132 / 81 | [+1.15, +3.95] |
+| Granite-3.3-2B-Base | 0 | (a) | 3 | 1.86 % (47.2 M) | +0.49 / +1.78 (Other) | G4 | 53.95 → 49.95 % | **+4.00** | 127 / 47 | [+2.70, +5.30] |
+| Granite-3.3-2B-Base | 0 | (b) | 3 | 1.86 % (47.2 M) | +0.49 / +1.78 (Other) | G4 | 53.95 → 49.95 % | **+4.00** | 127 / 47 | [+2.70, +5.30] |
+| Granite-3.3-2B-Base | 0 | (c) | 4 | 2.48 % (62.9 M) | +1.34 / +2.70 (Other) | G1 | 53.95 → 49.20 % | **+4.75** | 137 / 42 | [+3.45, +6.05] |
+| Granite-3.3-2B-Base | 1 | (a) | 4 | 2.48 % (62.9 M) | +1.43 / +2.95 (Other) | G5 | 53.95 → 48.40 % | **+5.55** | 167 / 56 | [+4.10, +7.00] |
+| Granite-3.3-2B-Base | 1 | (b) | 4 | 2.48 % (62.9 M) | +1.43 / +2.95 (Other) | G5 | 53.95 → 48.40 % | **+5.55** | 167 / 56 | [+4.10, +7.00] |
+| Granite-3.3-2B-Base | 1 | (c) | 5 | 3.10 % (78.6 M) | +1.34 / +2.85 (Other) | G2 | 53.95 → 47.10 % | **+6.85** | 196 / 59 | [+5.30, +8.40] |
+| Granite-3.3-2B-Base | 2 | (a) | 3 | 1.86 % (47.2 M) | +1.47 / +2.78 (STEM) | G3 | 53.95 → 37.70 % | **+16.25** | 391 / 66 | [+14.35, +18.20] |
+| Granite-3.3-2B-Base | 2 | (b) | 3 | 1.86 % (47.2 M) | +1.47 / +2.78 (STEM) | G3 | 53.95 → 37.70 % | **+16.25** | 391 / 66 | [+14.35, +18.20] |
+| Granite-3.3-2B-Base | 2 | (c) | 3 | 1.86 % (47.2 M) | +1.47 / +2.78 (STEM) | G3 | 53.95 → 37.70 % | **+16.25** | 391 / 66 | [+14.35, +18.20] |
+
+**Dense:** SmolLM3-3B-Base 50.20 % (1,004 of 2,000); Granite-3.3-2B-Base 53.95 % (1,079). Each was scored twice in the
+first launch with identical answers. Granite was scored a third time in the resumed launch and equals the first launch
+(`b3c9e353…`).
+
+**What it says** (descriptive; no verdict rule was set):
+* **At the levels Study 1 certified on MMLU, FreebaseQA losses range from −0.30 to +16.25 points.**
+  * **SmolLM3 loses 2.55 points or less:** seed 0 −0.30, interval including 0; seed 1 +1.50; seed 2 +2.55.
+  * **Granite loses +4.00 to +16.25 points.**
+* **The biggest loss is Granite seed 2.**
+  * All three of its arms certify the same 1.86 % checkpoint (G3), with an MMLU worst-category upper bound of +2.78.
+  * It loses **+16.25 points** of FreebaseQA: 53.95 → 37.70 %, 391 lost and 66 gained.
+  * G4 (seed 0, arms (a) and (b)) removes the same number of parameters, 47,185,920 (different channels), and loses
+    +4.00.
+* **The arms make no difference to the question asked here.** Where arms certify different checkpoints (Granite seeds 0
+  and 1), arm (c) certifies one more step and loses more FreebaseQA: +4.75 vs +4.00, and +6.85 vs +5.55.
+* **Comparison with Qwen3-8B** (this report's Part D, step 5: 2.50 % removed, +14.00): channel removal at 1–3 % of the
+  parameters, certified on MMLU, can still lose a large share of factual recall. How much varies a lot between seeds of
+  the same model (Granite G3 against G4).
+
+### Per checkpoint: checks and records
+
+| checkpoint | runs | mask hash | materialized parameters | bf16 logits: relative L2 per prompt; top-1 | accepted by | scored in | SE | CP union bound | answers SHA-256 |
+|---|---|---|---|---|---|---|---|---|---|
+| S1 (SmolLM3-3B-Base) | cap_klprobe__t00__s0, cap_top1__t00__s0, ppl_top1__t00__s0 | `cf9d01b0b247d6389c79` | 3,018,475,520 | 0.018, 0.010, 0.007; 60 of 61 | bf16 check | launch 1 | 0.67 | [-2.16, +1.56] | `22494acad5169ff783da20834eff581cfe65dfe152a2c489a169a57b81881f7d` |
+| S2 (SmolLM3-3B-Base) | cap_klprobe__t00__s1, cap_top1__t00__s1, ppl_top1__t00__s1 | `41f8e495f585acb5a0f7` | 3,037,349,888 | 0.017, 0.011, 0.011; 61 of 61 | bf16 check | launch 1 | 0.43 | [+0.29, +2.71] | `a8fcc55ab08a2d46a88eb34bfb2aab789b8721c165751b6491b58a38af08e18b` |
+| S3 (SmolLM3-3B-Base) | cap_klprobe__t00__s2, cap_top1__t00__s2, ppl_top1__t00__s2 | `25213b776510f7184c8f` | 2,999,601,152 | 0.020, 0.011, 0.008; 61 of 61 | bf16 check | launch 1 | 0.73 | [+0.54, +4.55] | `d880cc575acb0007e0709ee4caf2e8bea6aa6e40fbff9221196ac870c51b84b7` |
+| G1 (Granite-3.3-2B-Base) | cap_klprobe__t00__s0 | `ca467cc1df9be644870c` | 2,470,610,944 | 0.014, 0.020, 0.018; 71 of 73 | bf16 check | launch 1 | 0.66 | [+2.95, +6.53] | `79ab4d1cdccf6af08f9e950959dbe47fa00552bd57595fec67f69634de900ab2` |
+| G2 (Granite-3.3-2B-Base) | cap_klprobe__t00__s1 | `1460fdc021292ca78a8f` | 2,454,882,304 | 0.010, 0.016, 0.017; 73 of 73 | bf16 check | launch 1 | 0.78 | [+4.74, +8.93] | `3b384e78136c561a3fc27d34c37465ec5b419db30e33d4147136ff4f2cee7f2b` |
+| G3 (Granite-3.3-2B-Base) | cap_klprobe__t00__s2, cap_top1__t00__s2, ppl_top1__t00__s2 | `56f0b73ee2ad1a052296` | 2,486,339,584 | 0.011, 0.014, 0.025; 71 of 73 | bf16 check | launch 1 | 1.01 | [+13.65, +18.80] | `80911c2bcd03969df27e7ffe4a0b53ccaa4a1772e63ce6e5319affd2071fef58` |
+| G4 (Granite-3.3-2B-Base) | cap_top1__t00__s0, ppl_top1__t00__s0 | `d4e8a03092a69a701eb3` | 2,486,339,584 | 0.011, 0.019, 0.016; 69 of 73 | float32 fallback (float32 relative L2 ≤ 8.8e-07; top-1 73 of 73) | launch 2 | 0.65 | [+2.21, +5.78] | `a233bca99e7250bbb5c734ab0f5cbd9637b01614051485cf3aa574faeb8586dd` |
+| G5 (Granite-3.3-2B-Base) | cap_top1__t00__s1, ppl_top1__t00__s1 | `0d707e01b3ca82a6c31e` | 2,470,610,944 | 0.011, 0.017, 0.018; 73 of 73 | bf16 check | launch 2 | 0.74 | [+3.55, +7.53] | `2e37b97d11428cda7c846152ca5ba170998c1e3f7c9ab85b7ece0b0b660dfdae` |
+
+### Format check
+
+The same proxies as the first addendum, on the stored first lines. Token counts use each model's own tokenizer, and
+recorded scores are unchanged:
+
+| model or checkpoint | exact match (as scored) | empty | runs to the cap | prompt marker | exemplar text (scored correct) | does not stop (any) | median / mean tokens | > 8 tokens | lenient match | containment | lost: lenient / containment / exemplar text |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| SmolLM3-3B-Base dense | 1004 | 0 | 0 | 0 | 9 (5) | 9 (0.45 %) | 3 / 3.37 | 12 | 1004 | 1024 |  |
+| S1 | 1010 | 0 | 0 | 0 | 13 (5) | 13 (0.65 %) | 3 / 3.31 | 20 | 1010 | 1037 | 0 / 8 / 3 of 86 |
+| S2 | 974 | 0 | 0 | 0 | 8 (5) | 8 (0.40 %) | 3 / 3.39 | 13 | 974 | 998 | 0 / 5 / 0 of 52 |
+| S3 | 953 | 0 | 1 | 0 | 10 (4) | 11 (0.55 %) | 3 / 3.37 | 22 | 953 | 981 | 0 / 6 / 2 of 132 |
+| Granite-3.3-2B-Base dense | 1079 | 0 | 1 | 0 | 9 (3) | 10 (0.50 %) | 4 / 3.96 | 32 | 1079 | 1104 |  |
+| G1 | 984 | 0 | 1 | 0 | 8 (3) | 9 (0.45 %) | 4 / 3.98 | 40 | 984 | 999 | 0 / 3 / 0 of 137 |
+| G2 | 942 | 0 | 2 | 0 | 8 (3) | 10 (0.50 %) | 4 / 4.00 | 44 | 942 | 962 | 0 / 7 / 2 of 196 |
+| G3 | 754 | 0 | 1 | 0 | 8 (2) | 9 (0.45 %) | 4 / 4.01 | 39 | 754 | 775 | 0 / 6 / 1 of 391 |
+| G4 | 999 | 0 | 3 | 0 | 8 (3) | 11 (0.55 %) | 4 / 3.96 | 38 | 999 | 1013 | 0 / 1 / 0 of 127 |
+| G5 | 968 | 0 | 0 | 0 | 9 (3) | 9 (0.45 %) | 4 / 3.99 | 41 | 968 | 993 | 0 / 8 / 2 of 167 |
+
+* **No empty answers, and almost no format problems:** at most 0.65 % of any model's answers do not stop at the answer,
+  against 11.60 % for Qwen3-8B step 18.
+* **The losses are wrong answers.**
+  * Under the case-, punctuation- and article-insensitive match, **0** lost items become correct for any checkpoint.
+  * Containment credits 1–8 lost items per checkpoint. Over all items, containment adds about as much to dense
+    (SmolLM3 +20, Granite +25) as to the checkpoints (+14 to +28).
+* **Lost items:** 25 per checkpoint (seed 0), 200 in all, are in
+  [`hw_followup_study1_lost_samples.md`](hw_followup_study1_lost_samples.md).
+* **Tokenizer note:** both tokenizers log that transformers skips `clean_up_tokenization_spaces` for BPE, so a space
+  before punctuation is kept in decoded text. This applies to dense and pruned alike, and the scorer's normalization
+  removes punctuation and collapses spaces.
+
+### Deviations
+
+* **The first launch stopped on the logits check** (as the rules require). Six checkpoints had been scored.
+  * **The failure:** checkpoint G4 (`d4e8a03092a69a701eb3`) had a materialized-vs-masked top-1 agreement of **69 of 73
+    (0.945 < 0.95)**, with relative L2 0.0110, 0.0186 and 0.0162 (≤ 0.05, passed).
+  * **The diagnosis** (`study1/diagnose_d4e8a03092a69a701eb3.json`, `f82f30c`):
+    * in bf16, the largest |materialized − masked| logit difference over all 73 positions is 0.625;
+    * the four flips have top-2 margins (masked, materialized) of (0.000, 0.125), (0.000, 0.125), (0.125, 0.500) and
+      (0.125, 0.000);
+    * with both models in float32, top-1 agreement is 73 of 73 and relative L2 is 5.5e-7, 8.8e-7 and 8.7e-7.
+  * **The fallback rule** was decided by the user and committed (`9d17694`, `docs/hw_followup_study1_plan.md`) before
+    any further scoring. The bf16 rule stays as it is for every checkpoint. A checkpoint that fails only its top-1
+    criterion is accepted if both conditions hold:
+    1. the float32 relative L2 is ≤ 1e-3 per prompt;
+    2. every bf16 flip's top-2 margins, in both models, are below the largest bf16 logit difference.
+  * **It was applied once,** to G4, which met both conditions (identical numbers in the resumed launch). The other seven
+    checkpoints passed the bf16 check, and the six from the first launch passed it again in the resumed launch.
+* **The resumed launch** (`7968270`) wrote new files only:
+  * it re-ran every logits check and recorded the numbers;
+  * it re-scored Granite dense once, equal to the first launch;
+  * it scored G4 and G5;
+  * it took S1–S3 and G1–G3 from the first launch's answer files.
+* **A GPU-time slip, fixed.** The first launch appended its GPU-time line to `extra/gpu_time.jsonl`, a file from the
+  first addendum whose hash is recorded above.
+  * The file was restored to its recorded bytes; its SHA-256 is again `68b45e24…`.
+  * The line was moved to `study1/gpu_time.jsonl`, and the code was fixed in `7968270`.
+
+### GPU time and records
+
+**GPU time** (`study1/gpu_time.jsonl`), all on card 0:
+
+| launch | hours |
+|---|---|
+| first launch (stopped) | 0.169 |
+| diagnosis | 0.005 |
+| resumed launch | 0.059 |
+| **Study 1 total** | **0.232** |
+
+With the 0.402 h and 0.091 h above, the hardware follow-up totals **0.726 h**.
+
+**Tests:** the full suite passed at `7968270`: 346 tests, with both GPUs visible and card 0 idle.
+
+Records, all under `~/cap-prune-runs/hw-followup/study1/`:
+
+| file | SHA-256 |
+|---|---|
+| `checks.json` (all 18 runs, `46ad1a8`) | `cb720ad639130cb437094595c0ebd06be27ab727c52a295f64f52570171d4844` |
+| `results.json` (all 8 checkpoints, `7968270`) | `b73c1d682ec0e3c15684fd6dd1e67556bb1eb12d2f4b3487f2f50f89117de287` |
+| `format_check.json` | `2d7fd8b911be07e3e9e502906d5feede64b5681c22a4dcd173bc9caf149e420d` |
+| `diagnose_d4e8a03092a69a701eb3.json` | `73f18ade8c4b5cdaac22854c46d688ac4d38dccac84f56930328649acb002acd` |
+| `gpu_time.jsonl` | `e73dcfa1f11e17f8d804ab28acd403d77f2253b95e7a0b5a5b8a42382f01253d` |
+| `answers/smollm3-3b_dense_fqa.json` | `a69570bc29d91ea11efb9c007b9d89cb9198522603a91393e93b5843f55cf915` |
+| `answers/granite-3.3-2b_dense_fqa.json` (= `…_dense_recheck_fqa.json`) | `b3c9e353db72bee74c20b5656ad907f9e3fe4ec426b1e88ff7f7e53e216e12e5` |
+| `answers/<model>_<mask hash>_fqa.json` | in the per-checkpoint table |
+| `run.log`, `diagnose.log`, `resume.log` | console output |
+| `report_addendum.md` | this addendum |
