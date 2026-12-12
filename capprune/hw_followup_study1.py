@@ -304,7 +304,7 @@ def run(cfg: dict) -> Path:
         atomic_write_json(od / "results.json", res)
         ok = True
     finally:
-        hx._account(cfg, "study1", t_start, ok)  # extra/gpu_time.jsonl is the follow-ups' GPU ledger
+        _account_study1(cfg, "study1", t_start, ok)
     return od / "results.json"
 
 
@@ -449,6 +449,166 @@ def diagnose(cfg: dict, model_key: str, mask_hash: str) -> Path:
     return out_dir(cfg) / f"diagnose_{mask_hash}.json"
 
 
+# ============================================================================ resume (GPU): the fallback, the rest
+def logits_with_fallback(cfg: dict, model, mc: dict, mask_file: str, ids: list, tok) -> dict:
+    """The plan's bf16 logits check; on a failure of its top-1 criterion only, the fallback of
+    docs/hw_followup_study1_plan.md (float32 relative L2 <= 1e-3, and every bf16 flip's margins below the largest bf16
+    logit difference). Any other failure stops the run."""
+    L, S = hw._H(cfg)["logits_check"], _S(cfg)
+    bf = checkpoint_logits(model, mc, mask_file, ids)
+    rows = [hw.logit_metrics(a, b) for a, b in zip(bf["masked"], bf["materialized"])]
+    pos = sum(x["positions"] for x in rows)
+    agree = sum(x["top1_agree"] for x in rows) / pos
+    l2_ok = all(x["rel_l2"] <= float(L["rel_l2_max"]) for x in rows)
+    top1_ok = agree >= float(L["top1_agreement_min"])
+    rec = {"bf16": {"prompts": rows, "positions": pos, "top1_agree": sum(x["top1_agree"] for x in rows), "top1_agreement": agree,
+                    "rel_l2": [x["rel_l2"] for x in rows], "rel_l2_ok": l2_ok, "top1_ok": top1_ok,
+                    "masked_vs_dense_rel_l2": [hw.logit_metrics(a, b)["rel_l2"] for a, b in zip(bf["dense"], bf["masked"])]},
+           "materialized_parameters": bf["materialized_parameters"], "fallback_used": False}
+    if l2_ok and top1_ok:
+        rec["accepted_by"] = "bf16 check"
+        return rec
+    if not l2_ok:
+        raise SystemExit(f"bf16 relative L2 above {L['rel_l2_max']}: {rec['bf16']['rel_l2']}: stop and report")
+    fl = flips(bf["masked"], bf["materialized"], tok)
+    largest = max(x["max_abs"] for x in rows)
+    f32 = float32_check(model, mc, mask_file, ids)
+    c1 = all(x <= float(S["fallback"]["float32_rel_l2_max"]) for x in f32["rel_l2"])
+    c2 = all(max(f["masked_top2_margin"], f["materialized_top2_margin"]) < largest for f in fl)
+    rec.update({"fallback_used": True, "bf16_flips": fl, "bf16_largest_abs_diff": largest, "float32": f32,
+                "fallback_conditions": {"float32_rel_l2_ok": c1, "flip_margins_below_largest_diff": c2}})
+    if not (c1 and c2):
+        raise SystemExit(f"the float32 fallback fails (relative L2 ok {c1}, margins ok {c2}): a real materialization "
+                         "difference: stop and report")
+    rec["accepted_by"] = "float32 fallback (docs/hw_followup_study1_plan.md)"
+    return rec
+
+
+def resume(cfg: dict) -> Path:
+    """After the first launch stopped: every checkpoint's logits check re-run and recorded (fallback where the rule
+    allows); Granite dense re-scored once (it must equal the first launch's answers); only checkpoints without answers
+    scored; results.json for all eight from the answer files. New files only."""
+    import torch
+
+    from . import unstructured_feasibility as uf
+    from .eval.freebaseqa import evaluate
+    from .model import load_model, load_tokenizer
+    from .nm_generation import paired
+    from .population_regate import population_bounds
+    from .pruning.masks import PruneState
+    from .pruning.materialize import materialize
+    from .model import build_units
+
+    S, H = _S(cfg), hw._H(cfg)
+    GF, G = cfg["study2_generation"]["fqa"], cfg["study2_generation"]
+    code = hx._require_clean_pushed()
+    st0 = hw.guard(cfg)
+    t_start = time.time()
+    od = out_dir(cfg)
+    ok = False
+    try:
+        rows, fewshot, src = hx._fqa_inputs(cfg)
+        rs = runs(cfg)
+        g = distinct(rs)
+        mnt, ibs = int(GF["max_new_tokens"]), int(GF["initial_bs"])
+        B, bseed, al = int(H["fqa"]["bootstrap"]), int(H["fqa"]["bootstrap_seed"]), float(G["alpha"])
+        prompts = H["logits_check"]["prompts"]
+        res: dict = {"label": LABEL, "code": code, "items": src, "settings": {"max_new_tokens": mnt, "initial_bs": ibs,
+                                                                             "bootstrap": B, "bootstrap_seed": bseed,
+                                                                             "alpha_each_side": al},
+                     "launches": {"1": "the first run (commit 46ad1a8): dense twice per model (identical), six checkpoints "
+                                       "scored, stopped by the bf16 top-1 criterion on d4e8a030",
+                                  "2": "this resume: every logits check re-run; the two remaining checkpoints scored"},
+                     "models": {}, "checkpoints": []}
+        for key, M in S["models"].items():
+            mc = load_config(str(REPO / M["config"]))
+            files = uf.verify_model_files({"model": mc["model"], "model_files": mc["confirmatory"]["model_files"]})
+            model = load_model(mc)
+            tok = load_tokenizer(mc)
+            dev = next(model.parameters()).device
+            ids = [tok(p, add_special_tokens=False, return_tensors="pt")["input_ids"].to(dev) for p in prompts]
+            total = int(sum(p.numel() for p in model.parameters()))
+            if {r["dense_parameters"] for r in rs if r["model"] == key} != {total}:
+                raise SystemExit(f"{key}: dense parameter count differs from Study 1: stop and report")
+            dp = od / "answers" / f"{key}_dense_fqa.json"
+            with open(dp, encoding="utf-8") as fh:
+                dense = json.load(fh)
+            mine = [(mk, mh, v) for (mk, mh), v in g.items() if mk == key]
+            todo = [x for x in mine if not (od / "answers" / f"{key}_{x[1]}_fqa.json").exists()]
+
+            def score(m) -> tuple[dict, float]:
+                store: dict = {}
+                t0 = time.perf_counter()
+                r = evaluate(m, tok, rows, fewshot, store, mnt, ibs)
+                torch.cuda.synchronize()
+                if store:
+                    raise SystemExit(f"FreebaseQA's batch size changed after an out-of-memory error ({store}): stop and report")
+                if set(r) != {x["qid"] for x in rows}:
+                    raise SystemExit("FreebaseQA returned a different item set")
+                return {q: {"pred": str(v["pred"]), "correct": bool(v["correct"])} for q, v in sorted(r.items())}, time.perf_counter() - t0
+
+            drec = {"answers_file": str(dp), "answers_sha256": sha256_file(dp), "scored_in": "launch 1 (twice, identical)"}
+            if todo:  # new scoring is paired with dense: re-score dense once in this process; it must equal launch 1
+                again, ta = score(model)
+                rp = od / "answers" / f"{key}_dense_recheck_fqa.json"
+                atomic_write_json(rp, again)
+                diff = [q for q in dense if dense[q] != again.get(q)]
+                if diff or set(again) != set(dense):
+                    raise SystemExit(f"{key}: dense FreebaseQA differs from launch 1 on {len(diff)} items: stop and report")
+                drec.update({"recheck_file": str(rp), "recheck_sha256": sha256_file(rp), "recheck_equals_launch1": True,
+                             "recheck_seconds": ta})
+            qids = sorted(dense)
+            dv = np.array([dense[q]["correct"] for q in qids])
+            res["models"][key] = {"pin": mc["model"], "weights": files, "parameters": total,
+                                  "dense": {"accuracy": float(dv.mean()), "correct": int(dv.sum()), **drec}}
+            for _, mh, members in mine:
+                c0 = members[0]["certified"]
+                if sha256_file(c0["mask_file"]) != c0["mask_sha256"]:
+                    raise SystemExit(f"{mh}: the mask file changed")
+                lc = logits_with_fallback(cfg, model, mc, c0["mask_file"], ids, tok)
+                if lc["materialized_parameters"] != total - c0["params_removed"]:
+                    raise SystemExit(f"{key} {mh}: materialized parameter count is wrong: stop and report")
+                ap = od / "answers" / f"{key}_{mh}_fqa.json"
+                if ap.exists():
+                    scored_in, ts = "launch 1", None
+                else:
+                    units = build_units(model, "structured", [])
+                    st = PruneState(units, "structured")
+                    st.load(c0["mask_file"])
+                    mat, _ = materialize(model, st, mc)
+                    ans, ts = score(mat)
+                    atomic_write_json(ap, ans)
+                    scored_in = "launch 2"
+                    del mat, st
+                    gc.collect()
+                    torch.cuda.empty_cache()
+                with open(ap, encoding="utf-8") as fh:
+                    ans = json.load(fh)
+                cv = np.array([ans[q]["correct"] for q in qids])
+                pr = paired({q: dense[q]["correct"] for q in qids}, {q: ans[q]["correct"] for q in qids})
+                lo, hi = hw.paired_bootstrap(dv, cv, B, bseed)
+                lb, ub = population_bounds(pr["n"], pr["lost"], pr["gained"], al, al)
+                res["checkpoints"].append({"model": key, "mask_hash": mh, "runs": [r["run_id"] for r in members],
+                                           "mask_file_used": c0["mask_file"], "params_removed": c0["params_removed"],
+                                           "share_of_all": c0["share_of_all"],
+                                           "materialized_parameters": lc["materialized_parameters"], "logits_check": lc,
+                                           "fqa": {"accuracy": float(cv.mean()), **pr, "bootstrap_ci95_points": [lo, hi],
+                                                   "cp_bounds_points": [100 * lb, 100 * ub], "answers_file": str(ap),
+                                                   "answers_sha256": sha256_file(ap), "scored_in": scored_in, "seconds": ts}})
+                log.info("%s %s: %s; FreebaseQA loss %+.2f", key, mh, lc["accepted_by"], pr["loss_points"])
+            del model
+            gc.collect()
+            torch.cuda.empty_cache()
+        res["runs"] = rs
+        res["card"] = {"start": st0, "end": hw.card_state(int(H["card"]))}
+        res["meta"] = hw._meta()
+        atomic_write_json(od / "results.json", res)
+        ok = True
+    finally:
+        _account_study1(cfg, "resume", t_start, ok)
+    return od / "results.json"
+
+
 # ============================================================================ format (CPU)
 def format_check(cfg: dict) -> Path:
     from .eval.freebaseqa import normalize
@@ -521,7 +681,7 @@ def format_check(cfg: dict) -> Path:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m capprune.hw_followup_study1", description=__doc__.split("\n")[0])
-    ap.add_argument("phase", choices=["check", "run", "format", "diagnose"])
+    ap.add_argument("phase", choices=["check", "run", "format", "diagnose", "resume"])
     ap.add_argument("--config", default=str(REPO / "configs" / "hw_followup_study1.yaml"))
     ap.add_argument("--model", default="granite-3.3-2b", help="diagnose: the model key")
     ap.add_argument("--mask", default="d4e8a03092a69a701eb3", help="diagnose: the checkpoint's mask hash")
@@ -530,7 +690,7 @@ def main(argv=None) -> int:
     if a.phase == "diagnose":
         print(diagnose(cfg, a.model, a.mask))
         return 0
-    print({"check": check, "run": run, "format": format_check}[a.phase](cfg))
+    print({"check": check, "run": run, "format": format_check, "resume": resume}[a.phase](cfg))
     return 0
 
 
