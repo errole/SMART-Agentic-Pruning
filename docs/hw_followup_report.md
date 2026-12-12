@@ -318,3 +318,193 @@ All under `~/cap-prune-runs/hw-followup/`; SHA-256 at the end of the run:
 Code: `capprune/hw_followup.py`, `configs/hw_followup.yaml`, `scripts/hw_followup/verify_mask.py` and
 `tests/test_hw_followup.py`, at `63c38ab`. The full test suite passed after the run: 332 tests, with both GPUs visible
 and card 0 idle.
+
+## Addendum (2026-12-11): format check, the Part D trajectory on FreebaseQA, and the decode bound
+
+**EXPLORATORY, descriptive.** Everything above stays as recorded. Task C's scores are unchanged.
+* **Code:** `capprune/hw_followup_extra.py`, `configs/hw_followup_extra.yaml` and `tests/test_hw_followup_extra.py`,
+  all new files. They were committed and pushed (`db94fb8`) before the GPU run.
+* **Outputs:** only under `~/cap-prune-runs/hw-followup/extra/`; no existing file changed. The run folder's `report.md`
+  is the report as first delivered, and this addendum is `extra/report_addendum.md`.
+* **Same rules:** no `sealed/` folder and no `fqa_dev.jsonl`; card 0 only, with no other process on it at the start.
+
+### 1. Format check on Task C (no GPU)
+
+**What was stored.** `eval/freebaseqa.py` keeps only the **first line** of each generation (`split("\n")[0].strip()`),
+and that line is what was stored and scored.
+* **Not recoverable:** whatever a model wrote after a line break, for example the next exemplar's `Q:`. It cannot be
+  counted from these outputs without generating again.
+* **What "doesn't stop at the answer" can mean here,** from the stored line, using three proxies:
+  * **at the cap:** the line runs to the 24-token cap, so there was no line break or EOS within 24 tokens;
+  * **prompt marker:** it carries a `Q:` or `A:`;
+  * **exemplar text:** it repeats an exemplar's answer, or at least two words of an exemplar's question.
+* **Source:** `extra/format_check.json`, from `fqa/dense_fqa.json` (`6f5bc85f…`) and `fqa/step18_fqa.json`
+  (`028d032a…`). Token counts use the pinned Qwen3-8B tokenizer.
+
+| measure (stored first line) | dense | step 18 |
+|---|---|---|
+| answers | 2,000 | 2,000 |
+| empty | 0 (0.00 %) | 0 (0.00 %) |
+| runs to the 24-token cap (no line break or EOS) | 2 (0.10 %) | 37 (1.85 %) |
+| carries a prompt marker `Q:` / `A:` | 0 | 0 |
+| repeats exemplar text: an exemplar's answer / question words | 7 (0.35 %): 6 / 1; 4 of them scored correct | 195 (9.75 %): 91 / 104; 5 of them scored correct |
+| **does not stop at the answer** (any of the three) | **9 (0.45 %)** | **232 (11.60 %)** |
+| median length, tokens | 3 | 3 |
+| mean / max length, tokens | 3.38 / 24 | 4.13 / 25 |
+| longer than 8 tokens | 16 | 97 |
+
+* **Token counts** are re-encodings of the stored text. That is why a stored line can count 25 tokens against a
+  24-token generation cap. "Runs to the cap" means the line re-encodes to at least 23 tokens.
+* **Exemplar text in dense:** 4 of its 7 cases are correct answers that happen to equal an exemplar's answer: "the
+  taming of the shrew" for Shakespeare questions.
+* **Exemplar text in step 18** is almost always an error (190 of 195):
+  * "the 10538 Overture" or "10538 Overture", from the exemplar about Electric Light Orchestra;
+  * "10 things i hate about you" and "101 dalmatians", from the exemplar questions;
+  * "greenwich" and "dodie smith", exemplar answers.
+
+**Scores under other matches.** Description only; the recorded scores are the scorer's exact match:
+
+| match | dense | step 18 | loss (points) |
+|---|---|---|---|
+| exact match as scored (recorded, unchanged) | 925 (46.25 %) | 487 (24.35 %) | +21.90 |
+| case-, punctuation- and article-insensitive (Unicode-aware, written independently of the scorer) | 925 (46.25 %) | 487 (24.35 %) | +21.90 |
+| looser: a gold answer contained as whole words | 949 (47.45 %) | 507 (25.35 %) | +22.10 |
+
+**The lost items (490) are not a matching artifact.**
+* **0 of 490** count as correct under the case-, punctuation- and article-insensitive match.
+  * The scorer's own normalization already lowercases and removes ASCII punctuation and a/an/the.
+  * The independent version adds NFKC normalization and Unicode punctuation, and it changes no item.
+* **13 of 490 contain a gold answer as whole words,** for example "president abraham lincoln", "the book of joshua"
+  and "king george vi".
+  * Containment also credits dense with 24 more items, so the loss under containment is +22.10 points, slightly
+    larger.
+* **What the lost answers look like:** 74 of the 490 repeat exemplar text, 13 run to the cap, and none is empty. The
+  median lost answer is 2 words, the same as dense's.
+* **The rest are short wrong entities,** as in the table below.
+
+**25 lost items,** drawn with seed 0 (lost ids sorted; `numpy.random.default_rng(0).choice(490, 25, replace=False)`;
+listed in id order). Each is right for dense and wrong for step 18:
+
+| # | question | gold | dense | step 18 |
+|---|---|---|---|---|
+| 1 | Where are Akrotiri and Dhekelia, allocated by treaty to the UK as sovereign military bases? | cyprus | cyprus | akropolis |
+| 2 | Harvey Littleton, Dominick Labino, Dale Chihuly, Dante Marioni, Fritz Driesbach and Marvin Lipofsky are associated with producing art from what material? | glass | glass | the 10538 Overture (exemplar text) |
+| 3 | As Charles Dickens' 'A Christmas Carol' is generally considered to be a short story, what is Dickens' shortest novel? | a tale of two cities | a tale of two cities | a christmas carol |
+| 4 | Alfred Butts created which board game in 1938? | scrabble | scrabble | 10000000000000000000000 |
+| 5 | Which classic 1966 film by Gillo Pontecorvo was shown in the Pentagon in 2003 with the flyer reading as follows How to win a battle against terrorism and lose the war of ideas. Children shoot soldiers at point-blank range. Women plant bombs in cafes. Soon the entire Arab population builds to a mad fervor. Sound familiar The French have a plan. It succeeds tactically, but fails strategically. To understand why, come to a rare showing of this film.? | the battle of algiers | the battle of algiers | 10 things i hate about you (exemplar text) |
+| 6 | What impressionist painted different views Rouen cathedral? | claude monet | claude monet | edwardian |
+| 7 | What was the name of the band that started their career with the song Anarchy in the UK? | sex pistols | Sex pistols | the who |
+| 8 | Rhode Island Red, Plymouth Rock, and Jersey Giant are all types of what? | chicken | chicken | breeds |
+| 9 | Tuesday marked the birth of Majel Barrett, who made her career voicing the computers in what franchise? | star trek | star trek | the 101 dalmatians (exemplar text) |
+| 10 | Which Soviet leader was awarded the Nobel Peace Prize in 1990? | mikhail gorbachev | mikhail gorbachev | elvis presley |
+| 11 | Which American writer won the Nobel Prize for Literature in 1954? | ernest hemingway | ernest hemingway | stefan zweig |
+| 12 | Who painted `Crucifixion` and `The Persistence Of Memory`? | salvador dali | salvador dali | saul |
+| 13 | 'Poker Face' was a 2009 number one for which singer? | lady gaga | lady gaga | katie b |
+| 14 | Whose life was the 2004 film Ray about? | ray charles | ray charles | ray vernon |
+| 15 | In which Irish city can one stroll along the Mardyke Walk, between the north and south channels of the River Lee? | cork | cork | dublin |
+| 16 | Uranium deposit Rum Jungle is in which Australian state? | northern territory | northern territory | queensland |
+| 17 | Which artist married Saskia van Uylenburg in 1634? | rembrandt | rembrandt | willem van der uylenburg |
+| 18 | 'The Sorcerer's Apprentice' is the best known work by which composer? | paul dukas | paul dukas | philippe isabelle |
+| 19 | Which 1982 song by the London punk rock group 'The Clash' is about Iran's outlawing of rock music, and also become the unofficial anthem for the Armed Forces during the Gulf War conflicts? | rock the casbah | rock the casbah | 10538 Overture (exemplar text) |
+| 20 | What was the only painting that Vincent van Gogh sold while he was alive? | the red vineyard | the red vineyard | the 10538 Overture (exemplar text) |
+| 21 | Which French General was Supreme Allied Commander at the end of World War One? | ferdinand foch | ferdinand foch | ferdinand pousson |
+| 22 | What was the codename for the allied attack in Arnhem in World War Two? | operation market garden | operation market garden | operation bulge |
+| 23 | US singer-songwriter Adam Levine is lead singer with which band? | maroon 5 | maroon 5 | the fringes |
+| 24 | Captain Phoebus, Clopin and Esmeralda are all characters from which 1996 Disney film? | the hunchback of notre dame / the hunchback of notre-dame | the hunchback of notre dame | the city of love |
+| 25 | Africa's four great rivers Nile, Congo Zambezi and what? | niger | niger | kalahari |
+
+### 2. The Part D trajectory on FreebaseQA (GPU, card 0)
+
+**Checks for each step,** before any model was loaded:
+* **File:** its SHA-256 equals `reference_order.json` and its sidecar.
+* **Hash:** its CAP-Prune hash equals the journal's `trial_mask_hash` (accepted) and the scored step `T<step>.json`.
+* **Journal:** its SHA-256 equals the frozen order's.
+* **Parameters removed** agree across the journal, the order and `partd.json`.
+
+**Checks after materialization:**
+* **Parameter count:** dense minus the step's removed parameters, exactly.
+* **Logits:** the plan's check passed for every step.
+* **Dense answers:** equal to the recorded ones in this process as well; the file is byte-identical (`6f5bc85f…`).
+
+**Scoring:** the same 2,000 DEV items, scorer, settings and batches as Task C, paired with dense. No batch size
+changed. The bootstrap is the same: B = 10,000, `default_rng(0)`, percentile.
+
+| step | removed | share of all parameters | MMLU worst category (Part D, 9,927 items) | FreebaseQA, dense → step | loss (points) | lost / gained | bootstrap 95 % CI |
+|---|---|---|---|---|---|---|---|
+| dense | 0 | 0 | | 46.25 % | | | |
+| 5 | 204,472,320 | 2.50 % | +0.23 (Humanities) | 32.25 % | **+14.00** | 348 / 68 | [+12.10, +15.95] |
+| 10 | 408,944,640 | 4.99 % | +0.60 (STEM) | 28.00 % | **+18.25** | 422 / 57 | [+16.30, +20.25] |
+| 15 | 613,416,960 | 7.49 % | +1.17 (STEM) | 26.45 % | **+19.80** | 456 / 60 | [+17.70, +21.85] |
+| 18 (Task C) | 736,100,352 | 8.99 % | +1.83 (Social Sciences; STEM +1.83) | 24.35 % | **+21.90** | 490 / 52 | [+19.85, +23.95] |
+
+**Per-step records:**
+
+| step | mask file (`partd/trajectory/…/masks/`) | file SHA-256 | journal hash | materialized parameters | logits: relative L2 per prompt; top-1 | step answers SHA-256 |
+|---|---|---|---|---|---|---|
+| 5 | `cbefeeedc2b49091.safetensors` | `ba0d6db80f1c0ea588957247af8b62d48e5010d27c9880c5cc16042af7ecc6d3` | `96f2cdaa1d277803a6c6` | 7,986,263,040 | 0.014, 0.012, 0.011; 60 of 61 | `40519d01a8ad27bd2349631804712de896c1762fd3b53e96513f6796ff7e2819` |
+| 10 | `59b83dcba90c388a.safetensors` | `dac086a1770ba3a5cdfa43f1eb096da73bcb5b6a9fc338efdcdfba046eb65b8a` | `0e5096da9af14e51d725` | 7,781,790,720 | 0.013, 0.027, 0.011; 61 of 61 | `7ef45440b10ceaefd4d0eb4cd281aaf63c6e5ed646c180a7c9e0833ed31789d6` |
+| 15 | `9d390e9da38345f3.safetensors` | `1615ad2880e289768c2d2b8780a9bf873f98375aeeba9f5cc1bdcb7d21065494` | `95239cf55cd552778cf2` | 7,577,318,400 | 0.012, 0.010, 0.010; 61 of 61 | `ac72d257cac886afc1f34f77061b2c50943c9d8401b65d0ae6e4d4e70c02afd2` |
+
+**What it says** (descriptive):
+* **Most of the FreebaseQA damage comes early.** Step 5 removes 2.5 % of the parameters, and MMLU's worst category
+  loses 0.23 points there. FreebaseQA has already lost 14.00 points, 64 % of step 18's loss.
+  * Steps 1–3 cut layers 0–3; steps 4–5 cut layers 26–32 (`reference_order.json`).
+* **After that the loss grows more slowly:** +4.25 points from step 5 to step 10, +1.55 to step 15, +2.10 to step 18.
+  MMLU stays within 2 points throughout.
+* **The two measures disagree from the first steps.** MMLU letter choice would call steps 5–18 nearly free; factual
+  recall says they are not.
+* **GPU time:** 329 s on card 0, from 20:19:40 (34 °C, idle, no process) to 20:25:09.
+
+### 3. Task B in absolute terms, and the weight-read lower bound
+
+From `bench.json`, unchanged; the derived values are in `extra/decode_bound.json`.
+
+**The figure used:** **1,792 GB/s,** from NVIDIA's datasheet for the RTX PRO 6000 Blackwell Max-Q Workstation Edition
+(512-bit GDDR7). It is consistent with nvidia-smi's maximum memory clock of 14,001 MHz on this card.
+
+| | dense | step 18 |
+|---|---|---|
+| prefill of the 512-token prompt, median (IQR), ms | 61.61 (0.51) | 58.00 (1.58) |
+| prefill, mean over 20 rounds, ms | 61.77 | 58.94 |
+| prefill per prompt token, ms | 0.120 | 0.113 |
+| decode, ms per token, median (IQR) | 36.73 (3.08) | 36.53 (2.69) |
+| decode, mean over 20 rounds, ms per token | 37.61 | 37.64 |
+| weight bytes | 16,381,471,232 | 14,909,270,528 |
+| **weight-read lower bound per token** (weight bytes / 1,792 GB/s) | **9.14 ms** | **8.32 ms** |
+| **decode / lower bound** | **4.0×** | **4.4×** |
+| effective weight-read rate during decode | 446 GB/s (25 % of spec) | 408 GB/s (23 %) |
+
+* **Yes: decode is far above the weight-read bound,** about 4 times it for both models.
+* **The bound is a floor, and the conclusion holds under three adjustments:**
+  * **KV cache:** the bound ignores KV-cache reads, 147,456 bytes per cached token (36 layers × 8 KV heads × 128 × K
+    and V × 2 bytes). That is 75–94 MB per step at 512–640 cached tokens, about 0.5 % of the weight bytes.
+  * **Input embedding:** leaving it out (one row is read per token) lowers the bound to 8.45 / 7.63 ms.
+  * **Memory clock:** during the rounds the memory clock read 13,365 MHz, 95.5 % of the maximum. At that clock the bound
+    is 9.58 / 8.72 ms, and decode is still 3.8 / 4.2 times above it.
+* **What this implies for step 18's decode gain:** if decode time were only weight reads, step 18 would save at most
+  9.14 − 8.32 = 0.82 ms of 36.73 ms, a ratio of 0.978. The measured interval [0.970, 1.013] contains that value and
+  also 1. With about three quarters of each decode step spent elsewhere (per-token overhead in this eager batch-1
+  loop, by inference), 20 rounds cannot resolve a 2 % effect.
+* **Prefill** of 512 tokens is 0.12 ms per prompt token, far below the per-token decode time, as expected for a batched
+  GEMM.
+
+### Addendum: GPU time and records
+
+* **GPU time:** the trajectory took 0.091 h on card 0 (`extra/gpu_time.jsonl`). Items 1 and 3 used no GPU. Together
+  with the 0.402 h above, the run total is **0.494 h**.
+* **Commit:** every addendum record is from `db94fb8` on a clean tree.
+* **Tests:** the follow-up tests passed (`tests/test_hw_followup_extra.py` and `tests/test_hw_followup.py`, 18 tests).
+  The full suite passed at `db94fb8`: 340 tests, with both GPUs visible and card 0 idle.
+
+Records, all under `~/cap-prune-runs/hw-followup/extra/`:
+
+| file | SHA-256 |
+|---|---|
+| `format_check.json` | `08448dc82f2f6c873cfc8fe3f2dc32457994b8455483c8e88879011a239e6c60` |
+| `trajectory.json` | `88836d0fc8ffc089617f7be61d3c024e38c26c5db671a01fbbffececca7cb0d5` |
+| `decode_bound.json` | `937da3cb2519d9117b6410f651516455db6062253df0520a55a93ca29d7384a4` |
+| `gpu_time.jsonl` | `68b45e242e29442a1bde2875c988fbdcf95f94fdac02b852e8226a4ced44b33f` |
+| `trajectory/dense_fqa.json` (= recorded) | `6f5bc85f34ed93382181fcd4627d2fca947a2851da373dfc7ed401155e2f59b9` |
+| `trajectory/step05_fqa.json`, `step10_fqa.json`, `step15_fqa.json` | in the per-step table above |
+| `trajectory.log` | the console output |
+| `report_addendum.md` | this addendum |
